@@ -835,16 +835,17 @@ body.intro-open { overflow: hidden; }
   .intro.leaving { animation: intro-out .35s ease forwards; }
 }
 @media (prefers-reduced-motion: reduce) {
-  /* 휴대폰 '동작 줄이기'가 켜져 있어도 움직임 없이 차례로 나타나는 페이드는 보여 준다(어지럼을 주는 이동·확대는 뺌) */
+  /* 휴대폰 '동작 줄이기'가 켜져 있으면 이동·확대 없이 페이드만 쓴다. 나타나는 순서와 시각은 위 기본 모션과 똑같이 맞춘다 */
   .intro.play .intro-logo, .intro.play .intro-title, .intro.play .intro-sub,
   .intro.play .intro-step, .intro.play .intro-start, .intro.play .intro-note { animation: intro-fade .8s ease both; }
-  .intro.play .intro-title { animation-delay: .4s; }
-  .intro.play .intro-sub { animation-delay: 1.1s; }
-  .intro.play .s1 { animation-delay: 2.2s; }
-  .intro.play .s2 { animation-delay: 3.5s; }
-  .intro.play .s3 { animation-delay: 4.7s; }
-  .intro.play .intro-start { animation-delay: 7s; }
-  .intro.play .intro-note { animation-delay: 7.4s; }
+  .intro.play .intro-logo { animation-delay: .2s; }
+  .intro.play .intro-title { animation-delay: 1.4s; }
+  .intro.play .intro-sub { animation-delay: 2.2s; }
+  .intro.play .s1 { animation-delay: 3.4s; }
+  .intro.play .s2 { animation-delay: 4.7s; }
+  .intro.play .s3 { animation-delay: 6s; }
+  .intro.play .intro-start { animation-delay: 8.4s; }
+  .intro.play .intro-note { animation-delay: 8.8s; }
   .s1 .tick::after, .s1 .grade, .s2 .ai { transform: none; }
   .s1 .grade { transform: scale(1); }
   .s1 .tick::after { transform: rotate(45deg) scale(1); }
