@@ -979,6 +979,18 @@ body.show-src .cv sup.src { display: inline; }
 .cv .alarm-panel h2 { font-size: var(--fs-title-s); font-weight: 800; }
 .cv .alarm-panel .cal { margin-top: 0; }
 .cv .alarm-panel .link { font-size: inherit; }
+.cv .alarm-panel > .btn { justify-self: start; min-width: 220px; }
+.cv .alarm-panel .status { margin: 0; }
+.cv .alarm-panel .cal { gap: 10px; }
+.cv .share-block { display: grid; gap: 6px; padding-top: 10px; border-top: 1px solid var(--line); }
+.cv .form-status { margin: 0; }
+.cv .share-block .share input { font-size: var(--fs-small); }
+@media (max-width: 640px) {
+  .cv .alarm-panel > .btn { justify-self: stretch; min-width: 0; }
+  /* 캘린더 버튼: 아이폰 한 줄 가득, 구글·주소 복사는 반씩 */
+  .cv .alarm-panel .cal-btns { display: grid; grid-template-columns: 1fr 1fr; }
+  .cv .alarm-panel .cal-btns #calApple { grid-column: 1 / -1; }
+}
 
 /* 계약 전 확인 도구(AI) */
 .cv .tools-panel { display: grid; gap: 12px; margin-bottom: 40px; }

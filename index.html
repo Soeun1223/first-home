@@ -7,7 +7,7 @@
   <meta name="description" content="직접 본 집을 체크리스트로 비교하고, 고른 집으로 계약 준비부터 입주 후 관리까지 날짜순으로 확인하는 서비스">
   <link rel="icon" href="favicon.svg?v=20261116" type="image/svg+xml">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
-  <link rel="stylesheet" href="style.css?v=20261129e">
+  <link rel="stylesheet" href="style.css?v=20261129g">
 </head>
 <body>
   <!-- 첫 화면 안내 (intro.js) -->
@@ -253,15 +253,7 @@
           </div>
           </div>
           </details>
-          <div class="save">
-            <button type="button" class="btn" id="saveBtn">이 계약 저장하고 링크 받기</button>
-            <div class="share" id="shareRow" hidden>
-              <input id="shareUrl" readonly aria-label="저장된 계약 링크">
-              <button type="button" class="btn ghost" id="copyBtn">복사</button>
-            </div>
-            <div class="status" id="saveStatus" role="status">예시 값이 들어 있어요. 내 날짜로 바꿔 보세요.</div>
-            <p class="server-note">입력한 내용은 이 브라우저에 남아요. ‘저장하고 링크 받기’를 누르면 날짜·금액·지역·체크한 항목이 서버에 저장되고, 링크를 아는 사람은 누구나 열 수 있어요.</p>
-          </div>
+          <p class="status form-status" id="formStatus" role="status">예시 값이 들어 있어요. 내 날짜로 바꿔 보세요.</p>
         </aside>
         </div>
 
@@ -477,18 +469,28 @@
 
       </div>
 
-      <!-- 알림 받기: 저장하면 캘린더 구독 -->
+      <!-- 내 캘린더에 일정 받기: 누르면 서버에 저장하고 캘린더 구독 주소·다른 기기용 링크를 만든다 -->
       <section class="panel alarm-panel" aria-labelledby="alarm-h">
         <h2 id="alarm-h">일정 알림 받기</h2>
-        <p class="cal-d" id="calPending">위 ‘이 계약 저장하고 링크 받기’를 누르면 이 일정을 내 캘린더로 구독해서 알림을 받을 수 있어요. <button type="button" class="link" id="calSave">지금 저장하기</button></p>
+        <p class="cal-d">계약일, 신고 마감, 입주·전입신고, 반환보증 마감, 갱신 기간을 아이폰·구글 캘린더에 넣어 알림을 받아요. 날짜를 고치면 캘린더도 따라 바뀌어요.</p>
+        <button type="button" class="btn" id="saveBtn">내 캘린더에 일정 받기</button>
+        <p class="cal-d" id="calPending">누르면 날짜·금액·지역·체크한 항목이 서버에 저장되고, 다른 기기에서도 열 수 있는 링크가 함께 생겨요.</p>
+        <p class="status" id="saveStatus" role="status"></p>
         <div class="cal" id="calBox" hidden>
-          <p class="cal-d">계약일, 신고 마감, 입주·전입신고, 반환보증 마감, 갱신 기간이 쓰고 있는 캘린더에 들어가요. 날짜를 고치면 캘린더도 따라 바뀌어요(앱에 따라 몇 시간 걸려요).</p>
           <div class="cal-btns">
             <a class="btn" id="calApple" href="#">아이폰·맥 캘린더</a>
             <a class="btn ghost" id="calGoogle" href="#" target="_blank" rel="noopener">구글 캘린더</a>
             <button type="button" class="btn ghost" id="calCopy">주소 복사</button>
           </div>
-          <p class="cal-d">알림: 아이폰은 구독 화면에서 ‘알림 제거’를 끄면 3일 전·전날 오전 9시에 울려요. 구글 캘린더는 구독한 캘린더 설정에서 알림을 켜 주세요. 캘린더 주소를 아는 사람은 이 일정을 볼 수 있으니 다른 사람에게 보내지 마세요.</p>
+          <p class="cal-d">알림: 아이폰은 구독 화면에서 ‘알림 제거’를 끄면 3일 전·전날 오전 9시에 울려요. 구글 캘린더는 구독한 캘린더 설정에서 알림을 켜 주세요. 캘린더는 앱에 따라 몇 시간 뒤에 바뀐 날짜를 반영해요.</p>
+          <div class="share-block" id="shareRow" hidden>
+            <span class="field-l">다른 기기에서 열기</span>
+            <div class="share">
+              <input id="shareUrl" readonly aria-label="저장된 계약 링크">
+              <button type="button" class="btn ghost" id="copyBtn">복사</button>
+            </div>
+            <p class="cal-d">이후 고치는 내용은 자동 저장돼요. 링크·캘린더 주소를 아는 사람은 이 계약을 볼 수 있으니 다른 사람에게 보내지 마세요.</p>
+          </div>
         </div>
       </section>
 
@@ -569,8 +571,8 @@
   <!-- 저장 알림: 잠깐 떴다가 사라진다 -->
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-  <script type="module" src="contract.js?v=20261129e"></script>
-  <script type="module" src="listings.js?v=20261129e"></script>
-  <script type="module" src="intro.js?v=20261129e"></script>
+  <script type="module" src="contract.js?v=20261129g"></script>
+  <script type="module" src="listings.js?v=20261129g"></script>
+  <script type="module" src="intro.js?v=20261129g"></script>
 </body>
 </html>

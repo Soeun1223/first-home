@@ -462,12 +462,14 @@ function payload() {
   const s = readState();
   return { data: { ...s, checks: checksNow() } };
 }
+// 저장·캘린더 안내는 캘린더 카드에, 계약 정보 안내(매물 금액 반영 등)는 계약 정보 카드에 보여 준다
 function setStatus(text, err) { const el = $('#saveStatus'); el.textContent = text; el.classList.toggle('err', !!err); }
+function setFormStatus(text) { $('#formStatus').textContent = text; }
 function showShare() {
   const url = `${location.origin}${location.pathname}?plan=${planCode}`;
   $('#shareUrl').value = url;
   $('#shareRow').hidden = false;
-  $('#saveBtn').textContent = '지금 저장하기';
+  $('#saveBtn').hidden = true; // 저장한 뒤에는 고칠 때마다 자동 저장된다
   history.replaceState(null, '', `?plan=${planCode}#/contract`);
   // 캘린더 구독 주소: 캘린더 앱은 webcal:// 로 열면 구독 화면을 띄웁니다
   const feed = `${location.host}/api/calendar?code=${planCode}`;
@@ -493,9 +495,10 @@ async function save() {
     syncExample();
     showShare();
     const t = new Date();
-    setStatus(`${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}에 저장했어요. 이 링크로 다시 열 수 있어요.`);
+    setStatus(`${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}에 저장했어요. 쓰는 캘린더를 골라 구독하세요.`);
   } catch (err) {
     setStatus(err.message === 'Failed to fetch' ? '서버에 연결하지 못했어요. 인터넷 연결을 확인해 주세요.' : err.message, true);
+    if (planCode) { btn.hidden = false; btn.textContent = '다시 저장하기'; } // 자동 저장이 실패하면 직접 다시 누를 수 있게
   } finally {
     btn.disabled = false;
   }
@@ -801,11 +804,10 @@ $$('.ai-live').forEach((form) => {
 });
 
 $('#saveBtn').addEventListener('click', save);
-$('#calSave').addEventListener('click', () => { $('#saveBtn').scrollIntoView({ behavior: slowScroll(), block: 'center' }); save(); });
 $('#calCopy').addEventListener('click', async (e) => {
   const url = e.currentTarget.dataset.url;
   try { await navigator.clipboard.writeText(url); setStatus('캘린더 주소를 복사했어요. 캘린더 앱의 ‘URL로 구독’에 붙여 넣으세요.'); }
-  catch { $('#shareUrl').value = url; $('#shareUrl').select(); setStatus('캘린더 주소를 위 칸에 넣었어요. 복사해서 쓰세요.'); }
+  catch { $('#shareUrl').value = url; $('#shareUrl').select(); setStatus('캘린더 주소를 아래 칸에 넣었어요. 복사해서 쓰세요.'); }
 });
 $('#copyBtn').addEventListener('click', async () => {
   try { await navigator.clipboard.writeText($('#shareUrl').value); setStatus('링크를 복사했어요.'); }
@@ -832,7 +834,7 @@ window.zipkimiContract = {
     $('#formFold').open = true;
     renderAll();
     autosave();
-    setStatus(`‘${listing.name}’ 매물의 금액으로 바꿨어요. 계약일과 입주일을 내 날짜로 바꿔 보세요.`);
+    setFormStatus(`‘${listing.name}’ 매물의 금액으로 바꿨어요. 계약일과 입주일을 내 날짜로 바꿔 보세요.`);
   },
 };
 
@@ -843,7 +845,7 @@ backupOldDraft();
 const startListing = chosenFromStorage();
 if (startListing) { amounts = amountsFromListing(startListing); chosenListing = true; }
 const startCode = new URLSearchParams(location.search).get('plan');
-if (!startCode && restoreDraft()) setStatus('이 브라우저에 저장해 둔 계약 준비 내용을 불러왔어요.');
+if (!startCode && restoreDraft()) setFormStatus('이 브라우저에 저장해 둔 계약 준비 내용을 불러왔어요.');
 state = readState(); info = derive(state);
 renderAll();
 // 예시가 아니면 내 계약 정보는 요약으로 접어 두고, '수정'을 누르면 펼쳐요
