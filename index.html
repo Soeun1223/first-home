@@ -7,7 +7,7 @@
   <meta name="description" content="직접 본 집을 체크리스트로 비교하고, 고른 집으로 계약 준비부터 입주 후 관리까지 날짜순으로 확인하는 서비스">
   <link rel="icon" href="favicon.svg?v=20261116" type="image/svg+xml">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
-  <link rel="stylesheet" href="style.css?v=20261122r">
+  <link rel="stylesheet" href="style.css?v=20261129a">
 </head>
 <body>
   <!-- 첫 화면 안내 (intro.js) -->
@@ -118,8 +118,8 @@
         </div>
         <details class="score-info">
           <summary>점수 기준 보기</summary>
-          <p>필수 항목으로 <strong>통과·보류·탈락</strong>을 먼저 판정하고, 점수는 중요 80점 + 있으면 좋음 20점으로 매겨요(미확인은 0점). 위치·거리는 점수에 넣지 않고 각 매물 아래에 참고로 보여 줘요.</p>
-          <p>등급: S 90점 이상, A 75점 이상, B 60점 이상, C 60점 미만. ‘추천’은 필수 판정을 통과한 매물 중 점수가 가장 높은 곳이에요.</p>
+          <p>필수 항목으로 <strong>통과·보류·탈락</strong>을 먼저 판정하고, 점수는 중요 80점 + 있으면 좋음 20점으로 매겨요. 좋음은 만점, 보통은 3/4, 나쁨은 0점이고, 미확인 항목은 빼고 확인한 항목끼리 계산해요. 위치·거리는 점수에 넣지 않고 각 매물 아래에 참고로 보여 줘요.</p>
+          <p>등급: S 90점 이상, A 75점 이상, B 60점 이상, C 60점 미만. 중요·있으면 좋음 항목을 절반 이상 확인해야 등급이 나와요(그 전에는 –). ‘추천’은 필수 판정을 통과하고 등급이 나온 매물 중 점수가 가장 높은 곳이에요.</p>
         </details>
         <div id="compare-body"></div>
         <p class="store-note">매물 기록은 이 브라우저에만 저장돼요.</p>
@@ -569,8 +569,8 @@
   <!-- 저장 알림: 잠깐 떴다가 사라진다 -->
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-  <script type="module" src="contract.js?v=20261122r"></script>
-  <script type="module" src="listings.js?v=20261122r"></script>
-  <script type="module" src="intro.js?v=20261122r"></script>
+  <script type="module" src="contract.js?v=20261129a"></script>
+  <script type="module" src="listings.js?v=20261129a"></script>
+  <script type="module" src="intro.js?v=20261129a"></script>
 </body>
 </html>

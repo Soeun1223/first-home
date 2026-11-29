@@ -232,6 +232,12 @@ async function fetchChecklist() {
 }
 
 /* ---------- 점수 계산 ---------- */
+function gradeBadge(s) {
+  if (s.rated) return `<span class="grade" aria-label="${s.grade}등급">${s.grade}</span>`;
+  const need = Math.ceil(s.scoredTotal / 2) - s.scoredDone;
+  const tip = `점수 항목을 절반 이상 확인하면 등급이 나와요(${need}개 더)`;
+  return `<span class="grade grade-pending" title="${tip}" aria-label="등급 없음. ${tip}">–</span>`;
+}
 
 function allItems() {
   return state.checklist.tiers.flatMap((t) => t.items);
@@ -242,6 +248,7 @@ function isGate(tier) {
 }
 
 // 필수 단계는 판정(통과·보류·탈락)만, 나머지 단계는 배점(80·20)에 맞춰 점수를 낸다.
+// 좋음 2 · 보통 1.5 · 나쁨 0(data/checklist.json). 미확인은 점수에 넣지 않는다.
 function scoreOf(listing) {
   const { scale, tiers, grades } = state.checklist;
   let answered = 0;
@@ -263,18 +270,25 @@ function scoreOf(listing) {
         else if (v !== 'good') unknown.push(item.text);
         continue;
       }
-      if (v) done += 1;
+      // 미확인 항목은 계산에서 뺀다: 확인한 항목끼리의 비율로 단계 점수를 낸다(확인 개수는 따로 보여 줌)
+      if (!v) continue;
+      done += 1;
       max += item.weight * scale.good.points;
-      if (v) earned += item.weight * scale[v].points;
+      earned += item.weight * scale[v].points;
     }
-    const points = isGate(tier) ? 0 : Math.round((earned / max) * tier.points);
+    const points = isGate(tier) || max === 0 ? 0 : Math.round((earned / max) * tier.points);
     parts[tier.id] = { points, max: tier.points, done, count: tier.items.length };
     answered += done;
     score += points;
   }
   const verdict = failed.length ? 'fail' : unknown.length ? 'hold' : 'pass';
-  const grade = grades.find((g) => score >= g.min).label;
-  return { score, grade, verdict, failed, unknown, parts, answered, total };
+  // 점수 항목(중요·있으면 좋음)을 절반 이상 확인해야 등급을 매긴다. 그 전에는 '–'로 두고 추천에서도 뺀다
+  const scored = tiers.filter((t) => !isGate(t));
+  const scoredDone = scored.reduce((n, t) => n + parts[t.id].done, 0);
+  const scoredTotal = scored.reduce((n, t) => n + t.items.length, 0);
+  const rated = scoredDone * 2 >= scoredTotal;
+  const grade = rated ? grades.find((g) => score >= g.min).label : '–';
+  return { score, grade, rated, scoredDone, scoredTotal, verdict, failed, unknown, parts, answered, total };
 }
 
 /* ---------- 입력 검사 ---------- */
@@ -442,11 +456,11 @@ function renderCompare() {
     return;
   }
   const rows = sortedListings();
-  const passed = rows.filter((r) => r.s.verdict === 'pass' && r.s.answered > 0);
+  const passed = rows.filter((r) => r.s.verdict === 'pass' && r.s.rated);
   const bestScore = passed.length ? Math.max(...passed.map((r) => r.s.score)) : -1;
   const chosenId = readChosen();
   const cards = rows.map(({ l, s }) => {
-    const best = s.verdict === 'pass' && s.score === bestScore;
+    const best = s.verdict === 'pass' && s.rated && s.score === bestScore;
     const chosen = l.id === chosenId;
     const reasons = s.verdict === 'fail' ? s.failed : s.verdict === 'hold' ? s.unknown : [];
     const p = s.parts;
@@ -454,7 +468,7 @@ function renderCompare() {
       <li class="listing-card verdict-${s.verdict} ${best ? 'best' : ''} ${chosen ? 'chosen' : ''}">
         <div class="lc-head">
           <h3 class="lc-name"><a href="#/listing/${encodeURIComponent(l.id)}" data-id="${esc(l.id)}">${esc(l.name)}</a></h3>
-          <span class="grade" aria-label="${s.grade}등급">${s.grade}</span>
+          ${gradeBadge(s)}
         </div>
         <div class="lc-tags">
           ${chosen ? '<span class="badge-chosen">계약 준비 중</span>' : ''}
@@ -467,8 +481,8 @@ function renderCompare() {
           <div class="bar" aria-hidden="true"><span style="width:${s.score}%"></span></div>
         </div>
         <dl class="stat-grid">
-          <div class="stat"><dt>중요</dt><dd>${p.important.points}<small> / ${p.important.max}</small></dd></div>
-          <div class="stat"><dt>있으면 좋음</dt><dd>${p.nice.points}<small> / ${p.nice.max}</small></dd></div>
+          <div class="stat"><dt>중요</dt><dd>${p.important.done ? p.important.points : '–'}<small> / ${p.important.max}</small></dd></div>
+          <div class="stat"><dt>있으면 좋음</dt><dd>${p.nice.done ? p.nice.points : '–'}<small> / ${p.nice.max}</small></dd></div>
           <div class="stat"><dt>보증금</dt><dd>${formatMan(l.deposit)}</dd></div>
           <div class="stat"><dt>월 고정비</dt><dd>${formatMan(l.rent + l.fee)}${l.fee ? `<small> (${l.rent}+${l.fee})</small>` : ''}</dd></div>
         </dl>
@@ -515,7 +529,7 @@ function renderContractHome() {
     <section class="card home-card" aria-labelledby="home-title">
       <div class="lc-head">
         <h3 id="home-title" class="lc-name">${esc(listing.name)}</h3>
-        <span class="grade" aria-label="${s.grade}등급">${s.grade}</span>
+        ${gradeBadge(s)}
       </div>
       <div class="lc-tags">
         <span class="verdict-pill v-${s.verdict}">${VERDICTS[s.verdict].label}</span>
@@ -617,7 +631,7 @@ function updateDetailScore(listing) {
   const pill = $('#detail-score');
   pill.className = `score-pill pill-${s.verdict}`;
   // 좁은 화면에서는 판정·점수·등급만 보이고 나머지는 숨긴다(화면 읽기 프로그램은 전부 읽음).
-  pill.innerHTML = `<b>${VERDICTS[s.verdict].label}</b> ${s.score}점 · ${s.grade}<span class="sm-hide"> · 확인 ${s.answered}/${s.total} · ${saved}</span>`;
+  pill.innerHTML = `<b>${VERDICTS[s.verdict].label}</b> ${s.score}점${s.rated ? ` · ${s.grade}` : ''}<span class="sm-hide"> · 확인 ${s.answered}/${s.total} · ${saved}</span>`;
 
   // PC 옆 패널의 점수 요약
   const p = s.parts;
@@ -625,15 +639,15 @@ function updateDetailScore(listing) {
   $('#side-score').innerHTML = `
     <div class="lc-head">
       <span class="verdict v-${s.verdict}">${VERDICTS[s.verdict].label}</span>
-      <span class="grade" aria-label="${s.grade}등급">${s.grade}</span>
+      ${gradeBadge(s)}
     </div>
     <div>
       <div class="lc-score"><strong>${s.score}</strong><span>/ 100점</span></div>
       <div class="bar" aria-hidden="true"><span style="width:${s.score}%"></span></div>
     </div>
     <dl class="stat-grid">
-      <div class="stat"><dt>중요</dt><dd>${p.important.points}<small> / ${p.important.max}</small></dd></div>
-      <div class="stat"><dt>있으면 좋음</dt><dd>${p.nice.points}<small> / ${p.nice.max}</small></dd></div>
+      <div class="stat"><dt>중요</dt><dd>${p.important.done ? p.important.points : '–'}<small> / ${p.important.max}</small></dd></div>
+      <div class="stat"><dt>있으면 좋음</dt><dd>${p.nice.done ? p.nice.points : '–'}<small> / ${p.nice.max}</small></dd></div>
       <div class="stat"><dt>필수 확인</dt><dd>${p.essential.done}<small> / ${p.essential.count}</small></dd></div>
       <div class="stat"><dt>전체 확인</dt><dd>${s.answered}<small> / ${s.total}</small></dd></div>
     </dl>
@@ -645,7 +659,7 @@ function updateDetailScore(listing) {
     const p = s.parts[tier.id];
     el.textContent = isGate(tier)
       ? `${VERDICTS[s.verdict].label} · 확인 ${p.done}/${p.count}`
-      : `${p.points}/${p.max}점 · 확인 ${p.done}/${p.count}`;
+      : `${p.done ? p.points : '–'}/${p.max}점 · 확인 ${p.done}/${p.count}`;
   }
 }
 

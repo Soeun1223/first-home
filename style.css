@@ -69,7 +69,9 @@ body {
   line-height: 1.55;
   letter-spacing: -0.01em;
   overflow-wrap: anywhere;
+  word-break: keep-all; /* 한국어를 낱말 단위로 줄바꿈('해 / 요.'처럼 끊기지 않게). 아주 긴 글자는 위 줄이 처리 */
 }
+p, li, dd, .note { text-wrap: pretty; } /* 마지막 줄에 한두 글자만 남지 않게 */
 
 .wrap { max-width: 960px; margin: 0 auto; padding: 0 16px; }
 
@@ -235,6 +237,7 @@ h3 { font-size: var(--fs-title-s); font-weight: 600; margin: 0 0 6px; }
   width: 34px; height: 34px; border-radius: 50%;
   background: var(--red); color: var(--on-red); font-weight: 600; font-size: var(--fs-body);
 }
+.grade-pending { background: var(--surface-2); color: var(--muted); }
 .area-tag { display: inline-block; font-size: var(--fs-caption); font-weight: 600; color: var(--muted); background: var(--surface-2); border-radius: 999px; padding: 2px 8px; margin-left: 6px; vertical-align: 2px; }
 
 /* 자동 저장 강조 */
@@ -831,6 +834,16 @@ body.intro-open { overflow: hidden; }
   .intro.leaving { animation: intro-out .35s ease forwards; }
 }
 @media (prefers-reduced-motion: reduce) {
+  /* 휴대폰 '동작 줄이기'가 켜져 있어도 움직임 없이 차례로 나타나는 페이드는 보여 준다(어지럼을 주는 이동·확대는 뺌) */
+  .intro.play .intro-logo, .intro.play .intro-title, .intro.play .intro-sub,
+  .intro.play .intro-step, .intro.play .intro-start, .intro.play .intro-note { animation: intro-fade .6s ease both; }
+  .intro.play .intro-title { animation-delay: .3s; }
+  .intro.play .intro-sub { animation-delay: .5s; }
+  .intro.play .s1 { animation-delay: .8s; }
+  .intro.play .s2 { animation-delay: 1s; }
+  .intro.play .s3 { animation-delay: 1.2s; }
+  .intro.play .intro-start { animation-delay: 1.4s; }
+  .intro.play .intro-note { animation-delay: 1.5s; }
   .s1 .tick::after, .s1 .grade, .s2 .ai { transform: none; }
   .s1 .grade { transform: scale(1); }
   .s1 .tick::after { transform: rotate(45deg) scale(1); }
