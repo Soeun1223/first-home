@@ -1,7 +1,7 @@
 'use strict';
 
-import { putPhoto, deletePhotos, compressImage, photoURL, forgetPhotoURL } from './photos.js?v=20261129i';
-import { loadLeaflet, createMap, roundCoord, isCoord, distanceM, distanceText, searchPlace, SEOUL } from './map.js?v=20261129i';
+import { putPhoto, deletePhotos, compressImage, photoURL, forgetPhotoURL } from './photos.js?v=20261129l';
+import { loadLeaflet, createMap, roundCoord, isCoord, distanceM, distanceText, searchPlace, SEOUL } from './map.js?v=20261129l';
 
 const STORAGE_KEY = 'zipkimi:listings:v1';
 // 계약 준비에 쓰려고 고른 매물 id
@@ -122,6 +122,9 @@ function sanitizeListing(raw) {
   const pinned = isCoord(raw.lat, raw.lng);
   out.lat = pinned ? roundCoord(raw.lat) : null;
   out.lng = pinned ? roundCoord(raw.lng) : null;
+  out.addr = typeof raw.addr === 'string' ? raw.addr.trim().slice(0, 60) : '';
+  // 주소 검색이 건물 번호까지 맞았으면 true(도로 위치로만 찾았으면 false)
+  out.precise = pinned ? raw.precise !== false : false;
   return out;
 }
 
@@ -409,6 +412,16 @@ function parseArea(raw) {
   if (n <= 0) return { error: '면적은 0보다 커야 해요.' };
   if (n > MAX_PYEONG) return { error: `면적은 ${MAX_PYEONG}평 이하로 적어 주세요. ㎡로 적었다면 끝에 ㎡를 붙여 주세요.` };
   return { value: n };
+}
+
+// 도로명 주소: 동·호수 같은 세대 정보는 받지 않는다
+function parseAddr(raw) {
+  const s = raw.trim().replace(/\s+/g, ' ');
+  if (!s) return { value: '' };
+  if (s.length > 60) return { error: '주소는 60자 이하로 적어 주세요.' };
+  if (/\d+\s*호|\d+\s*동\s*\d+/.test(s)) return { error: '동·호수는 빼고 건물 번호까지만 적어 주세요(예: 서울 동대문구 휘경로 20).' };
+  if (!/\d/.test(s)) return { error: '건물 번호까지 적어 주세요(예: 휘경로 20). 번호가 없으면 위치를 정확히 찾기 어려워요.' };
+  return { value: s };
 }
 
 function areaText(a) {
@@ -798,6 +811,9 @@ function renderDetail(listing) {
   form.elements.area.value = listing.area ?? '';
   showFormErrors(form, 'e', {});
   renderPhotos(listing);
+  $('#a-addr').value = listing.addr;
+  setAddrError('');
+  $('#addr-results').innerHTML = '';
   renderPin(listing);
   const chosen = readChosen() === listing.id;
   $('#prepare-btn').textContent = chosen ? '계약 준비 이어서 하기' : '이 집으로 정했어요';
@@ -932,7 +948,6 @@ async function openPhoto(id) {
 /* ---------- 지도 ---------- */
 
 const maps = { compare: null, compareLayer: null, pin: null, pinLayer: null };
-let pickingPlace = false;
 
 function homeIcon(L, label) {
   return L.divIcon({ className: 'pin pin-home', html: `<span>${esc(label)}</span>`, iconSize: [30, 30], iconAnchor: [15, 15] });
@@ -977,7 +992,7 @@ async function renderPin(listing, refit = true) {
   const L = await leafletFor(el);
   if (!L || currentId !== listing.id) return;
   if (!maps.pin) {
-    maps.pin = createMap(L, el, onPinClick);
+    maps.pin = createMap(L, el);
     maps.pinLayer = L.layerGroup().addTo(maps.pin);
   }
   maps.pin.invalidateSize();
@@ -995,21 +1010,81 @@ function renderPinDist(listing) {
   if (!state.places.length) {
     el.innerHTML = '<p class="note">학교·직장을 저장하면 여기서 거리를 바로 볼 수 있어요.</p>';
   } else if (!hasPin(listing)) {
-    el.innerHTML = '<p class="note">지도에서 집 근처를 누르면 기준 장소까지 거리가 나와요.</p>';
+    el.innerHTML = '<p class="note">도로명 주소로 찾으면 기준 장소까지 거리가 나와요.</p>';
   } else {
     el.innerHTML = state.places.map((p) => placeLine(listing, p)).join('');
   }
+  if (hasPin(listing) && !listing.precise) {
+    el.insertAdjacentHTML('beforeend', '<p class="note addr-warn">건물 번호까지는 못 찾고 도로 위치로 표시했어요. 거리가 실제와 다를 수 있어요. 시·구 이름까지 붙여(예: 서울 성북구 화랑로 211) 다시 찾아 보세요.</p>');
+  }
 }
 
-function onPinClick(latlng) {
-  const listing = findListing(currentId);
-  if (!listing) return;
-  listing.lat = roundCoord(latlng.lat);
-  listing.lng = roundCoord(latlng.lng);
+/* ---------- 도로명 주소로 위치 찾기 ---------- */
+
+let addrResults = [];
+
+function setAddrError(msg) {
+  const input = $('#a-addr');
+  $('#a-addr-err').textContent = msg;
+  if (msg) input.setAttribute('aria-invalid', 'true');
+  else input.removeAttribute('aria-invalid');
+}
+
+function applyLocation(listing, addr, r) {
+  listing.addr = addr;
+  listing.lat = roundCoord(r.lat);
+  listing.lng = roundCoord(r.lng);
+  listing.precise = r.precise;
   listing.updatedAt = Date.now();
   const ok = save();
-  renderPin(listing, false);
-  showToast(ok ? '✓ 위치를 저장했어요' : SAVE_FAILED, ok);
+  if (currentId === listing.id) {
+    $('#addr-results').innerHTML = '';
+    renderPin(listing);
+  }
+  if (!ok) showToast(SAVE_FAILED, false);
+  else if (r.precise) showToast('✓ 주소로 위치를 찾았어요');
+  else showToast('도로 위치까지만 찾았어요. 거리가 실제와 다를 수 있어요', false);
+}
+
+// auto: 매물 추가 때처럼 고를 화면이 없으면 가장 맞는 결과를 바로 쓴다
+async function locateByAddress(listing, addr, auto = false) {
+  const box = $('#addr-results');
+  const here = () => currentId === listing.id;
+  if (here()) box.innerHTML = '<p class="note"><span class="spinner spinner-sm" aria-hidden="true"></span> 주소를 찾는 중…</p>';
+  let results;
+  try {
+    results = await searchPlace(addr);
+  } catch (e) {
+    if (here()) box.innerHTML = `<p class="field-error">${esc(e.message)}</p>`;
+    else showToast(e.message, false);
+    return;
+  }
+  if (!results.length) {
+    // 주소 글자는 남겨 두고 위치만 비운다
+    listing.addr = addr;
+    listing.updatedAt = Date.now();
+    save();
+    const msg = '이 주소를 찾지 못했어요. 시·구 이름을 붙이고 건물 번호가 맞는지 확인해 주세요(예: 서울 동대문구 휘경로 20).';
+    if (here()) box.innerHTML = `<p class="field-error">${msg}</p>`;
+    else showToast('주소를 찾지 못했어요. 매물을 열어 다시 찾아 주세요', false);
+    return;
+  }
+  // 건물까지 맞은 곳이 여러 개일 때만 고르게 한다(도로 조각만 여러 개면 골라도 의미가 없음)
+  const precise = results.filter((r) => r.precise);
+  // 같은 건물 안 가게들처럼 100m 안에 모인 결과는 한 곳으로 본다
+  const spread = precise.some((r) => distanceM(r, precise[0]) > 100);
+  if (auto || precise.length <= 1 || !spread) {
+    applyLocation(listing, addr, precise[0] || results[0]);
+    return;
+  }
+  addrResults = precise;
+  if (!here()) return;
+  box.innerHTML = `
+    <p class="note">비슷한 곳이 여러 개예요. 맞는 곳을 골라 주세요.</p>
+    <ul class="result-list" role="list">
+      ${precise.map((r, i) => `<li><button type="button" class="result-btn" data-addr-result="${i}"><b>${esc(r.name)}</b><small>${esc(r.label)}</small></button></li>`).join('')}
+    </ul>`;
+  box.querySelector('.result-btn').focus();
 }
 
 // 비교 화면: 기준 장소 목록 + 지도 + 거리표
@@ -1020,7 +1095,7 @@ async function renderPlacesCard() {
   const L = await leafletFor(el);
   if (!L || document.body.dataset.view !== 'list') return;
   if (!maps.compare) {
-    maps.compare = createMap(L, el, onCompareMapClick);
+    maps.compare = createMap(L, el);
     maps.compareLayer = L.layerGroup().addTo(maps.compare);
   }
   maps.compare.invalidateSize();
@@ -1046,7 +1121,7 @@ function renderPlacesList() {
     <li class="place-chip">
       <span aria-hidden="true">${PLACE_KINDS[p.kind].icon}</span>
       <span><span class="visually-hidden">${PLACE_KINDS[p.kind].label}: </span>${esc(p.name)}</span>
-      ${i === 0 && state.places.length > 1 ? '<small class="note">정렬 기준</small>' : ''}
+      ${i === 0 ? '<small class="base-badge">비교 기준</small>' : `<button type="button" class="chip-base" data-base-place="${esc(p.id)}">기준으로</button>`}
       <button type="button" class="chip-del" data-del-place="${esc(p.id)}" aria-label="${esc(p.name)} 기준 장소 지우기"><span aria-hidden="true">×</span></button>
     </li>`).join('');
   const full = state.places.length >= MAX_PLACES;
@@ -1060,7 +1135,7 @@ function renderDistTable() {
   const rows = pinnedRows();
   const unpinned = state.listings.filter((l) => !hasPin(l));
   const missing = unpinned.length
-    ? `<p class="note">지도 핀이 없는 매물 ${unpinned.length}개: ${unpinned.map((l) => `<a class="link-btn" href="#/listing/${encodeURIComponent(l.id)}">${esc(l.name)}</a>`).join(', ')}. 매물을 열어 ‘지도에서 위치’에서 핀을 찍어 주세요.</p>`
+    ? `<p class="note">위치가 없는 매물 ${unpinned.length}개: ${unpinned.map((l) => `<a class="link-btn" href="#/listing/${encodeURIComponent(l.id)}">${esc(l.name)}</a>`).join(', ')}. 매물을 열어 ‘위치(도로명 주소)’에 주소를 적어 주세요.</p>`
     : '';
   if (!state.places.length || !rows.length) {
     el.innerHTML = (state.places.length ? '' : '<p class="note">학교나 직장을 저장하면 매물별 거리 비교표가 나와요.</p>') + missing;
@@ -1071,7 +1146,7 @@ function renderDistTable() {
     <div class="table-scroll">
       <table class="dist-table">
         <caption class="visually-hidden">매물별 기준 장소까지 거리(직선거리 어림)</caption>
-        <thead><tr><th scope="col">매물</th>${state.places.map((p) => `<th scope="col">${PLACE_KINDS[p.kind].icon} ${esc(p.name)}</th>`).join('')}</tr></thead>
+        <thead><tr><th scope="col">매물</th>${state.places.map((p, i) => `<th scope="col">${PLACE_KINDS[p.kind].icon} ${esc(p.name)}${i === 0 && state.places.length > 1 ? ' <span class="base-badge">기준</span>' : ''}</th>`).join('')}</tr></thead>
         <tbody>
           ${rows.map(({ l }, i) => `
             <tr>
@@ -1086,15 +1161,6 @@ function renderDistTable() {
       </table>
     </div>
     ${missing}`;
-}
-
-function setPicking(on) {
-  pickingPlace = on;
-  const btn = $('#place-pick');
-  btn.setAttribute('aria-pressed', String(on));
-  btn.textContent = on ? '찍기 취소' : '지도에서 찍기';
-  $('#compare-map').classList.toggle('picking', on);
-  if (on) $('#place-results').innerHTML = '<p class="note">지도에서 장소를 눌러 주세요.</p>';
 }
 
 function placeName() {
@@ -1113,17 +1179,15 @@ function addPlace(name, lat, lng) {
   const kind = $('#p-kind').value;
   state.places.push({ id: newId(), name: name.slice(0, 20), kind: Object.hasOwn(PLACE_KINDS, kind) ? kind : 'other', lat: roundCoord(lat), lng: roundCoord(lng) });
   const ok = savePlaces();
+  // 첫 기준 장소를 저장하면 그 장소 가까운 순으로 바로 비교
+  if (state.places.length === 1) {
+    state.sort = 'place';
+    $('#sort-select').value = 'place';
+  }
   $('#p-name').value = '';
   $('#place-results').innerHTML = '';
-  setPicking(false);
   renderListView();
   showToast(ok ? `✓ ‘${name}’을 기준 장소로 저장했어요` : SAVE_FAILED, ok);
-}
-
-function onCompareMapClick(latlng) {
-  if (!pickingPlace) return;
-  const name = placeName();
-  if (name) addPlace(name, latlng.lat, latlng.lng);
 }
 
 let searchResults = [];
@@ -1131,17 +1195,16 @@ let searchResults = [];
 async function runPlaceSearch() {
   const name = placeName();
   if (!name) return;
-  setPicking(false);
   const box = $('#place-results');
   box.innerHTML = '<p class="note"><span class="spinner spinner-sm" aria-hidden="true"></span> 찾는 중…</p>';
   try {
-    searchResults = await searchPlace(name);
+    searchResults = await searchPlace(name, 'place');
   } catch (e) {
     box.innerHTML = `<p class="field-error">${esc(e.message)}</p>`;
     return;
   }
   if (!searchResults.length) {
-    box.innerHTML = '<p class="note">검색 결과가 없어요. 이름을 짧게 바꿔 보거나 ‘지도에서 찍기’로 직접 찍어 주세요.</p>';
+    box.innerHTML = '<p class="note">검색 결과가 없어요. 이름을 짧게 바꾸거나 도로명 주소(예: 서울 동대문구 이문로 107)로 찾아 주세요.</p>';
     return;
   }
   box.innerHTML = `
@@ -1258,14 +1321,20 @@ function bindEvents() {
       return;
     }
     const { values, errors } = validateForm(form, null);
+    const addr = parseAddr(form.elements.addr.value);
+    if (addr.error) errors.addr = addr.error;
     showFormErrors(form, 'f', errors);
     if (Object.keys(errors).length) return;
     const now = Date.now();
-    const listing = { id: newId(), ...values, place: '', school: null, station: null, lat: null, lng: null, photos: [], answers: {}, createdAt: now, updatedAt: now };
+    const listing = {
+      id: newId(), ...values, place: '', school: null, station: null, addr: addr.value, lat: null, lng: null, precise: false,
+      photos: [], answers: {}, createdAt: now, updatedAt: now,
+    };
     state.listings.push(listing);
     save();
     form.reset();
     location.hash = `#/listing/${encodeURIComponent(listing.id)}`;
+    if (addr.value) locateByAddress(listing, addr.value, true);
   });
 
   $('#compare-body').addEventListener('click', (e) => {
@@ -1359,10 +1428,29 @@ function bindEvents() {
     if (!listing) return;
     listing.lat = null;
     listing.lng = null;
+    listing.addr = '';
+    listing.precise = false;
     listing.updatedAt = Date.now();
     const ok = save();
+    $('#a-addr').value = '';
     renderPin(listing, false);
-    showToast(ok ? '✓ 핀을 지웠어요' : SAVE_FAILED, ok);
+    showToast(ok ? '✓ 위치를 지웠어요' : SAVE_FAILED, ok);
+  });
+  $('#addr-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const listing = findListing(currentId);
+    if (!listing) return;
+    const r = parseAddr($('#a-addr').value);
+    if (!r.value && !r.error) r.error = '도로명 주소를 적어 주세요(예: 서울 동대문구 휘경로 20).';
+    setAddrError(r.error || '');
+    if (r.error) { $('#a-addr').focus(); return; }
+    locateByAddress(listing, r.value);
+  });
+  $('#addr-results').addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-addr-result]');
+    const listing = findListing(currentId);
+    const r = btn && addrResults[Number(btn.dataset.addrResult)];
+    if (r && listing) applyLocation(listing, parseAddr($('#a-addr').value).value || listing.addr, r);
   });
   document.querySelector('[data-goto-places]').addEventListener('click', (e) => {
     e.preventDefault();
@@ -1375,12 +1463,6 @@ function bindEvents() {
     e.preventDefault();
     runPlaceSearch();
   });
-  $('#place-pick').addEventListener('click', () => {
-    if (pickingPlace) { setPicking(false); $('#place-results').innerHTML = ''; return; }
-    if (!placeName()) return;
-    setPicking(true);
-    $('#compare-map').scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
-  });
   $('#place-results').addEventListener('click', (e) => {
     const btn = e.target.closest('[data-result]');
     if (!btn) return;
@@ -1388,6 +1470,19 @@ function bindEvents() {
     if (r) addPlace($('#p-name').value.trim() || r.name, r.lat, r.lng);
   });
   $('#places-list').addEventListener('click', (e) => {
+    const base = e.target.closest('[data-base-place]');
+    if (base) {
+      const p = state.places.find((x) => x.id === base.dataset.basePlace);
+      if (!p) return;
+      state.places = [p, ...state.places.filter((x) => x.id !== p.id)];
+      savePlaces();
+      state.sort = 'place';
+      $('#sort-select').value = 'place';
+      renderListView();
+      $('#places-list .base-badge')?.parentElement.querySelector('.chip-del').focus();
+      showToast(`✓ ‘${p.name}’ 기준으로 가까운 순 정렬했어요`);
+      return;
+    }
     const btn = e.target.closest('[data-del-place]');
     if (!btn) return;
     const p = state.places.find((x) => x.id === btn.dataset.delPlace);

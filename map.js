@@ -47,9 +47,9 @@ export function createMap(L, el, onClick) {
   return map;
 }
 
-// 상세 주소 대신 약 100m 단위로만 저장한다
+// 소수점 넷째 자리(약 10m)까지만 저장한다
 export function roundCoord(v) {
-  return Math.round(v * 1000) / 1000;
+  return Math.round(v * 10000) / 10000;
 }
 
 export function isCoord(lat, lng) {
@@ -79,23 +79,55 @@ export function distanceText(m) {
   return min > 40 ? `직선 ${formatDistance(m)}` : `직선 ${formatDistance(m)} · 도보 약 ${min}분`;
 }
 
-// 장소 이름 검색(OpenStreetMap Nominatim). 검색어만 보내고, 한국 안에서 5개까지 찾는다.
-export async function searchPlace(q) {
-  const params = new URLSearchParams({ format: 'jsonv2', q, countrycodes: 'kr', limit: '5', 'accept-language': 'ko' });
+// 장소 이름·도로명 주소 검색. 먼저 우리 서버 함수(/api/geocode → 카카오)로 찾고,
+// 함수가 없거나(키 없음·서버 오류·한도 초과) 연결이 안 되면 OpenStreetMap으로 찾는다.
+// type: 'address'(매물 주소) | 'place'(학교·직장 이름). precise: 건물 번호까지 맞았는지
+export async function searchPlace(q, type = 'address') {
+  let res;
+  try {
+    res = await fetch(`/api/geocode?${new URLSearchParams({ q, type })}`, { signal: AbortSignal.timeout(8000) });
+  } catch {
+    return searchOSM(q);
+  }
+  if (res.ok) {
+    const data = await res.json().catch(() => null);
+    if (data && Array.isArray(data.results)) {
+      return data.results
+        .map((r) => ({ name: String(r.name || ''), label: String(r.label || ''), lat: Number(r.lat), lng: Number(r.lng), precise: r.precise === true }))
+        .filter((r) => isCoord(r.lat, r.lng));
+    }
+    return searchOSM(q);
+  }
+  if (res.status === 400) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error(data.error || '검색어를 확인해 주세요.');
+  }
+  return searchOSM(q);
+}
+
+// OpenStreetMap Nominatim. 검색어만 보내고, 한국 안에서 5개까지 찾는다.
+async function searchOSM(q) {
+  const params = new URLSearchParams({ format: 'jsonv2', q, countrycodes: 'kr', limit: '5', 'accept-language': 'ko', addressdetails: '1' });
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 8000);
   let res;
   try {
     res = await fetch(`${SEARCH_URL}?${params}`, { signal: ctrl.signal });
   } catch {
-    throw new Error('장소 검색 서버에 연결하지 못했어요. 지도에서 직접 눌러 찍어 주세요.');
+    throw new Error('주소 검색 서버에 연결하지 못했어요. 잠시 뒤 다시 찾아 주세요.');
   } finally {
     clearTimeout(timer);
   }
-  if (!res.ok) throw new Error(`장소 검색이 잠시 안 돼요(HTTP ${res.status}). 지도에서 직접 눌러 찍어 주세요.`);
+  if (!res.ok) throw new Error(`주소 검색이 잠시 안 돼요(HTTP ${res.status}). 잠시 뒤 다시 찾아 주세요.`);
   const data = await res.json();
   if (!Array.isArray(data)) return [];
   return data
-    .map((r) => ({ name: r.name || String(r.display_name || '').split(',')[0], label: String(r.display_name || ''), lat: Number(r.lat), lng: Number(r.lon) }))
+    .map((r) => ({
+      name: r.name || String(r.display_name || '').split(',')[0],
+      label: String(r.display_name || ''),
+      lat: Number(r.lat),
+      lng: Number(r.lon),
+      precise: Boolean(r.address && r.address.house_number) || ['building', 'amenity', 'shop', 'office', 'house'].includes(r.addresstype),
+    }))
     .filter((r) => isCoord(r.lat, r.lng));
 }

@@ -7,7 +7,7 @@
   <meta name="description" content="직접 본 집을 체크리스트로 비교하고, 고른 집으로 계약 준비부터 입주 후 관리까지 날짜순으로 확인하는 서비스">
   <link rel="icon" href="favicon.svg?v=20261116" type="image/svg+xml">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
-  <link rel="stylesheet" href="style.css?v=20261129i">
+  <link rel="stylesheet" href="style.css?v=20261129l">
 </head>
 <body>
   <!-- 첫 화면 안내 (intro.js) -->
@@ -94,6 +94,13 @@
                      placeholder="없으면 비워 두세요" aria-describedby="f-fee-err">
               <p id="f-fee-err" class="field-error"></p>
             </div>
+            <div class="field field-wide">
+              <label for="f-addr">도로명 주소 <span class="opt">선택</span></label>
+              <input id="f-addr" name="addr" type="text" maxlength="60" autocomplete="off"
+                     placeholder="예: 서울 동대문구 휘경로 20" aria-describedby="f-addr-help f-addr-err">
+              <p id="f-addr-help" class="help">적어 두면 학교·직장까지 거리를 비교해 드려요. 동·호수는 빼고 건물 번호까지만 적어 주세요.</p>
+              <p id="f-addr-err" class="field-error"></p>
+            </div>
             <div class="field">
               <label for="f-rooms">방 구조 <span class="opt">선택</span></label>
               <select id="f-rooms" name="rooms">
@@ -168,13 +175,12 @@
             </select>
           </div>
           <div class="field place-name">
-            <label for="p-name">장소 이름</label>
-            <input id="p-name" name="pname" type="text" maxlength="20" autocomplete="off" placeholder="예: 한국외대 서울캠퍼스" aria-describedby="p-name-help">
-            <p id="p-name-help" class="help">검색하면 이름이 OpenStreetMap 검색 서버로 보내져요. 검색이 안 되면 ‘지도에서 찍기’를 눌러 주세요.</p>
+            <label for="p-name">장소 이름 또는 도로명 주소</label>
+            <input id="p-name" name="pname" type="text" maxlength="20" autocomplete="off" placeholder="예: 한국외대 서울캠퍼스 또는 이문로 107" aria-describedby="p-name-help">
+            <p id="p-name-help" class="help">검색하면 이 글자가 카카오 주소 검색으로 보내져요. 이름으로 안 나오면 도로명 주소로 찾아 주세요.</p>
           </div>
           <div class="btn-row place-actions">
             <button type="submit" class="btn btn-primary">검색</button>
-            <button type="button" id="place-pick" class="btn" aria-pressed="false">지도에서 찍기</button>
           </div>
         </form>
         <div id="place-results" class="place-results" aria-live="polite"></div>
@@ -294,12 +300,25 @@
           </section>
 
           <section id="pin-card" class="card" aria-labelledby="pin-title">
-            <h3 id="pin-title">지도에서 위치</h3>
-            <p class="help">집 근처를 눌러 핀을 찍으면 저장해 둔 학교·직장까지 거리를 보여 줘요. 정확한 건물 대신 약 100m 단위로만 저장해요.</p>
-            <div id="pin-map" class="map map-sm" role="application" aria-label="매물 위치 지도. 누르면 핀을 찍어요."></div>
+            <h3 id="pin-title">위치(도로명 주소)</h3>
+            <p class="help">도로명 주소를 적어 두면 저장해 둔 학교·직장까지 거리를 비교해 드려요. 주소는 이 브라우저에만 저장되고, 위치를 찾을 때만 카카오 주소 검색으로 보내져요.</p>
+            <form id="addr-form" class="addr-form" novalidate>
+              <div class="field">
+                <label for="a-addr">도로명 주소</label>
+                <input id="a-addr" name="addr" type="text" maxlength="60" autocomplete="off"
+                       placeholder="예: 서울 동대문구 휘경로 20" aria-describedby="a-addr-help a-addr-err">
+                <p id="a-addr-help" class="help">동·호수는 빼고 건물 번호까지만 적어 주세요.</p>
+                <p id="a-addr-err" class="field-error"></p>
+              </div>
+              <div class="btn-row addr-actions">
+                <button type="submit" class="btn btn-primary">주소로 찾기</button>
+              </div>
+            </form>
+            <div id="addr-results" class="place-results" aria-live="polite"></div>
+            <div id="pin-map" class="map map-sm" role="application" aria-label="매물 위치 지도"></div>
             <div id="pin-dist" class="dist-list"></div>
             <div class="btn-row">
-              <button type="button" id="pin-clear" class="btn" hidden>핀 지우기</button>
+              <button type="button" id="pin-clear" class="btn btn-danger" hidden>위치 지우기</button>
               <a class="link-btn" href="#/" data-goto-places>학교·직장 저장하기</a>
             </div>
           </section>
@@ -684,8 +703,8 @@
     <img id="photo-viewer-img" alt="">
     <form method="dialog"><button class="btn" autofocus>닫기</button></form>
   </dialog>
-  <script type="module" src="contract.js?v=20261129i"></script>
-  <script type="module" src="listings.js?v=20261129i"></script>
-  <script type="module" src="intro.js?v=20261129i"></script>
+  <script type="module" src="contract.js?v=20261129l"></script>
+  <script type="module" src="listings.js?v=20261129l"></script>
+  <script type="module" src="intro.js?v=20261129l"></script>
 </body>
 </html>
