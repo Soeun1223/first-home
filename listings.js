@@ -1,7 +1,7 @@
 'use strict';
 
-import { putPhoto, deletePhotos, compressImage, photoURL, forgetPhotoURL } from './photos.js?v=20261129l';
-import { loadLeaflet, createMap, roundCoord, isCoord, distanceM, distanceText, searchPlace, SEOUL } from './map.js?v=20261129l';
+import { putPhoto, deletePhotos, compressImage, photoURL, forgetPhotoURL } from './photos.js?v=20261129m';
+import { loadMapSDK, createMap, roundCoord, isCoord, distanceM, distanceText, searchPlace } from './map.js?v=20261129m';
 
 const STORAGE_KEY = 'zipkimi:listings:v1';
 // 계약 준비에 쓰려고 고른 매물 id
@@ -947,37 +947,25 @@ async function openPhoto(id) {
 
 /* ---------- 지도 ---------- */
 
-const maps = { compare: null, compareLayer: null, pin: null, pinLayer: null };
+const maps = { compare: null, pin: null };
 
-function homeIcon(L, label) {
-  return L.divIcon({ className: 'pin pin-home', html: `<span>${esc(label)}</span>`, iconSize: [30, 30], iconAnchor: [15, 15] });
-}
-
-function placeIcon(L, p) {
-  return L.divIcon({ className: 'pin pin-place', html: `<span aria-hidden="true">${PLACE_KINDS[p.kind].icon}</span>`, iconSize: [34, 34], iconAnchor: [17, 17] });
-}
-
-function fitTo(map, pts, singleZoom) {
-  if (!pts.length) map.setView(SEOUL, 12);
-  else if (pts.length === 1) map.setView(pts[0], singleZoom);
-  else map.fitBounds(pts, { padding: [36, 36], maxZoom: 16 });
-}
-
-function addPlaceMarkers(L, layer, pts) {
+function addPlacePins(map, pts) {
   for (const p of state.places) {
-    L.marker([p.lat, p.lng], { icon: placeIcon(L, p), title: `${PLACE_KINDS[p.kind].label}: ${p.name}` })
-      .bindTooltip(esc(p.name), { direction: 'top', offset: [0, -14] })
-      .addTo(layer);
+    map.addPin({
+      lat: p.lat, lng: p.lng, className: 'pin pin-place', z: 2,
+      title: `${PLACE_KINDS[p.kind].label}: ${p.name}`,
+      html: `<span class="pin-ico" aria-hidden="true">${PLACE_KINDS[p.kind].icon}</span><span class="pin-label" aria-hidden="true">${esc(p.name)}</span>`,
+    });
     pts.push([p.lat, p.lng]);
   }
 }
 
-// 지도 라이브러리를 불러온다. 실패하면 지도 자리에 안내를 보여 준다.
-async function leafletFor(el) {
+// 카카오 지도 SDK를 불러온다. 실패하면 지도 자리에 안내를 보여 준다.
+async function mapSDKFor(el) {
   try {
-    const L = await loadLeaflet();
+    const kakao = await loadMapSDK();
     el.querySelector('.map-error')?.remove();
-    return L;
+    return kakao;
   } catch (e) {
     if (!el.querySelector('.map-error')) el.insertAdjacentHTML('afterbegin', `<p class="map-error">${esc(e.message)} 거리 비교는 저장된 위치로 계속 볼 수 있어요.</p>`);
     return null;
@@ -989,26 +977,23 @@ async function renderPin(listing, refit = true) {
   $('#pin-clear').hidden = !hasPin(listing);
   renderPinDist(listing);
   const el = $('#pin-map');
-  const L = await leafletFor(el);
-  if (!L || currentId !== listing.id) return;
-  if (!maps.pin) {
-    maps.pin = createMap(L, el);
-    maps.pinLayer = L.layerGroup().addTo(maps.pin);
-  }
-  maps.pin.invalidateSize();
-  maps.pinLayer.clearLayers();
+  const kakao = await mapSDKFor(el);
+  if (!kakao || currentId !== listing.id) return;
+  if (!maps.pin) maps.pin = createMap(kakao, el);
+  maps.pin.relayout();
+  maps.pin.clear();
   const pts = [];
-  addPlaceMarkers(L, maps.pinLayer, pts);
+  addPlacePins(maps.pin, pts);
   if (hasPin(listing)) {
-    L.marker([listing.lat, listing.lng], { icon: homeIcon(L, '집'), title: '이 매물 위치' }).addTo(maps.pinLayer);
+    maps.pin.addPin({ lat: listing.lat, lng: listing.lng, className: 'pin pin-home', z: 3, title: '이 매물 위치', html: '<span aria-hidden="true">집</span>' });
   }
-  if (refit) fitTo(maps.pin, hasPin(listing) ? [[listing.lat, listing.lng]] : pts, 15);
+  if (refit) maps.pin.fit(hasPin(listing) ? [[listing.lat, listing.lng]] : pts, 4);
 }
 
 function renderPinDist(listing) {
   const el = $('#pin-dist');
   if (!state.places.length) {
-    el.innerHTML = '<p class="note">학교·직장을 저장하면 여기서 거리를 바로 볼 수 있어요.</p>';
+    el.innerHTML = '<p class="note">매물 비교 화면의 ‘지도로 위치 비교’에서 학교·직장을 저장하면 여기에 거리가 나와요.</p>';
   } else if (!hasPin(listing)) {
     el.innerHTML = '<p class="note">도로명 주소로 찾으면 기준 장소까지 거리가 나와요.</p>';
   } else {
@@ -1092,23 +1077,23 @@ async function renderPlacesCard() {
   renderPlacesList();
   renderDistTable();
   const el = $('#compare-map');
-  const L = await leafletFor(el);
-  if (!L || document.body.dataset.view !== 'list') return;
-  if (!maps.compare) {
-    maps.compare = createMap(L, el);
-    maps.compareLayer = L.layerGroup().addTo(maps.compare);
-  }
-  maps.compare.invalidateSize();
-  maps.compareLayer.clearLayers();
+  const kakao = await mapSDKFor(el);
+  if (!kakao || document.body.dataset.view !== 'list') return;
+  if (!maps.compare) maps.compare = createMap(kakao, el);
+  maps.compare.relayout();
+  maps.compare.clear();
   const pts = [];
-  addPlaceMarkers(L, maps.compareLayer, pts);
+  addPlacePins(maps.compare, pts);
   pinnedRows().forEach(({ l }, i) => {
-    L.marker([l.lat, l.lng], { icon: homeIcon(L, String(i + 1)), title: l.name })
-      .bindPopup(`<a href="#/listing/${encodeURIComponent(l.id)}">${esc(l.name)}</a>${specText(l) ? `<br>${esc(specText(l))}` : ''}`)
-      .addTo(maps.compareLayer);
+    maps.compare.addPin({
+      lat: l.lat, lng: l.lng, className: 'pin pin-home', z: 3,
+      href: `#/listing/${encodeURIComponent(l.id)}`,
+      title: `${i + 1}. ${l.name}${specText(l) ? ` · ${specText(l)}` : ''} (매물 열기)`,
+      html: `<span aria-hidden="true">${i + 1}</span>`,
+    });
     pts.push([l.lat, l.lng]);
   });
-  fitTo(maps.compare, pts, 14);
+  maps.compare.fit(pts, 5);
 }
 
 function pinnedRows() {
@@ -1218,7 +1203,6 @@ async function runPlaceSearch() {
 /* ---------- 화면 전환 ---------- */
 
 let currentId = null;
-let focusPlaces = false; // 상세의 '학교·직장 저장하기'로 왔을 때 지도 카드로 이동
 
 function isContractRoute() {
   if (location.hash.startsWith('#/contract')) return true;
@@ -1279,11 +1263,7 @@ function route() {
   $('#add-card').open = state.listings.length === 0;
   document.title = '매물 비교 · 집키미';
   renderListView();
-  if (focusPlaces) {
-    focusPlaces = false;
-    $('#map-card').scrollIntoView({ block: 'start' });
-    $('#p-name').focus({ preventScroll: true });
-  } else if (prevId) {
+  if (prevId) {
     const link = document.querySelector(`#compare-body a[data-id="${CSS.escape(prevId)}"]`);
     if (link) link.focus();
   }
@@ -1451,11 +1431,6 @@ function bindEvents() {
     const listing = findListing(currentId);
     const r = btn && addrResults[Number(btn.dataset.addrResult)];
     if (r && listing) applyLocation(listing, parseAddr($('#a-addr').value).value || listing.addr, r);
-  });
-  document.querySelector('[data-goto-places]').addEventListener('click', (e) => {
-    e.preventDefault();
-    focusPlaces = true;
-    location.hash = '#/';
   });
 
   // 지도: 기준 장소

@@ -107,7 +107,7 @@
 | 매물 체크리스트 항목 27개 | `data/checklist.json` | 공개 |
 | AI에 넣은 특약·등기부 사진·글 | 저장하지 않음. 사진은 OCR 모델로, 글은 개인정보를 가린 뒤 해설 모델로 보내고, 답은 그 탭에서만 잠시 기억 | 오픈하사(경북IT융합산업기술원 운영) |
 
-저장 링크와 캘린더 주소는 코드를 아는 사람이면 열 수 있으므로 다른 사람에게 보내지 않도록 화면에서 안내합니다. 글꼴(Pretendard)은 jsDelivr CDN에서 받아 오며, 이때 일반 접속 정보만 전달됩니다. 지도는 Leaflet(unpkg CDN, SRI 검사)과 OpenStreetMap 타일을 쓰므로, 지도를 볼 때 보고 있는 지역의 타일 요청이 OpenStreetMap 서버로 갑니다.
+저장 링크와 캘린더 주소는 코드를 아는 사람이면 열 수 있으므로 다른 사람에게 보내지 않도록 화면에서 안내합니다. 글꼴(Pretendard)은 jsDelivr CDN에서 받아 오며, 이때 일반 접속 정보만 전달됩니다. 지도는 카카오 지도 JavaScript SDK를 쓰므로, 지도를 볼 때 보고 있는 지역의 지도 요청이 카카오 서버로 갑니다. 화면용 JavaScript 키는 카카오 콘솔에 등록한 주소(localhost:3000, first-home-rose.vercel.app)에서만 작동하는 공개 키라 `map.js`에 들어 있습니다. 다른 주소(Vercel 미리보기 등)에서 지도를 보려면 콘솔 → 앱 → 플랫폼 키 → JavaScript 키 → JavaScript SDK 도메인에 그 주소를 추가합니다.
 
 ## 구조
 
