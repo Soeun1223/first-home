@@ -7,7 +7,7 @@
   <meta name="description" content="직접 본 집을 체크리스트로 비교하고, 고른 집으로 계약 준비부터 입주 후 관리까지 날짜순으로 확인하는 서비스">
   <link rel="icon" href="favicon.svg?v=20261116" type="image/svg+xml">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
-  <link rel="stylesheet" href="style.css?v=20261129h">
+  <link rel="stylesheet" href="style.css?v=20261129i">
 </head>
 <body>
   <!-- 첫 화면 안내 (intro.js) -->
@@ -94,6 +94,35 @@
                      placeholder="없으면 비워 두세요" aria-describedby="f-fee-err">
               <p id="f-fee-err" class="field-error"></p>
             </div>
+            <div class="field">
+              <label for="f-rooms">방 구조 <span class="opt">선택</span></label>
+              <select id="f-rooms" name="rooms">
+                <option value="">고르지 않음</option>
+                <option value="one">원룸</option>
+                <option value="onehalf">1.5룸</option>
+                <option value="two">투룸</option>
+                <option value="three">쓰리룸 이상</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="f-btype">건물 형태 <span class="opt">선택</span></label>
+              <select id="f-btype" name="btype" aria-describedby="f-btype-help">
+                <option value="">고르지 않음</option>
+                <option value="officetel">오피스텔</option>
+                <option value="villa">빌라(다세대·연립)</option>
+                <option value="dagagu">다가구 주택</option>
+                <option value="apt">아파트</option>
+                <option value="house">단독주택</option>
+                <option value="etc">기타</option>
+              </select>
+              <p id="f-btype-help" class="help">모르면 등기부의 ‘건물 용도’에서 확인할 수 있어요.</p>
+            </div>
+            <div class="field">
+              <label for="f-area">전용 면적 (평) <span class="opt">선택</span></label>
+              <input id="f-area" name="area" type="text" inputmode="decimal" autocomplete="off"
+                     placeholder="예: 7.5 (㎡로 적어도 돼요)" aria-describedby="f-area-err">
+              <p id="f-area-err" class="field-error"></p>
+            </div>
           </div>
           <div class="btn-row">
             <button type="submit" class="btn btn-primary">추가하고 체크리스트 작성</button>
@@ -112,6 +141,7 @@
               <option value="monthly">월 고정비 낮은 순</option>
               <option value="deposit">보증금 낮은 순</option>
               <option value="school">학교 가까운 순 (참고 · 점수와 무관)</option>
+              <option value="place">기준 장소 가까운 순 (참고 · 점수와 무관)</option>
               <option value="recent">최근 추가 순</option>
             </select>
           </div>
@@ -123,6 +153,34 @@
         </details>
         <div id="compare-body"></div>
         <p class="store-note">매물 기록은 이 브라우저에만 저장돼요.</p>
+      </section>
+
+      <section id="map-card" class="card" aria-labelledby="map-title">
+        <h2 id="map-title">지도로 위치 비교</h2>
+        <p class="help">학교·직장을 기준 장소로 저장하면 매물마다 거리를 비교해 드려요. 거리는 직선거리로 어림한 값이고 점수에는 넣지 않아요.</p>
+        <form id="place-form" class="place-form" novalidate>
+          <div class="field">
+            <label for="p-kind">종류</label>
+            <select id="p-kind" name="kind">
+              <option value="school">학교</option>
+              <option value="work">직장</option>
+              <option value="other">기타</option>
+            </select>
+          </div>
+          <div class="field place-name">
+            <label for="p-name">장소 이름</label>
+            <input id="p-name" name="pname" type="text" maxlength="20" autocomplete="off" placeholder="예: 한국외대 서울캠퍼스" aria-describedby="p-name-help">
+            <p id="p-name-help" class="help">검색하면 이름이 OpenStreetMap 검색 서버로 보내져요. 검색이 안 되면 ‘지도에서 찍기’를 눌러 주세요.</p>
+          </div>
+          <div class="btn-row place-actions">
+            <button type="submit" class="btn btn-primary">검색</button>
+            <button type="button" id="place-pick" class="btn" aria-pressed="false">지도에서 찍기</button>
+          </div>
+        </form>
+        <div id="place-results" class="place-results" aria-live="polite"></div>
+        <ul id="places-list" class="places-list" role="list" aria-label="저장한 기준 장소"></ul>
+        <div id="compare-map" class="map" role="application" aria-label="매물과 기준 장소 지도"></div>
+        <div id="dist-table"></div>
       </section>
     </div>
 
@@ -169,6 +227,35 @@
                   <p id="e-fee-err" class="field-error"></p>
                 </div>
                 <div class="field">
+                  <label for="e-rooms">방 구조 <span class="opt">선택</span></label>
+                  <select id="e-rooms" name="rooms">
+                    <option value="">고르지 않음</option>
+                    <option value="one">원룸</option>
+                    <option value="onehalf">1.5룸</option>
+                    <option value="two">투룸</option>
+                    <option value="three">쓰리룸 이상</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="e-btype">건물 형태 <span class="opt">선택</span></label>
+                  <select id="e-btype" name="btype" aria-describedby="e-btype-help">
+                    <option value="">고르지 않음</option>
+                    <option value="officetel">오피스텔</option>
+                    <option value="villa">빌라(다세대·연립)</option>
+                    <option value="dagagu">다가구 주택</option>
+                    <option value="apt">아파트</option>
+                    <option value="house">단독주택</option>
+                    <option value="etc">기타</option>
+                  </select>
+                  <p id="e-btype-help" class="help">모르면 등기부의 ‘건물 용도’에서 확인할 수 있어요.</p>
+                </div>
+                <div class="field">
+                  <label for="e-area">전용 면적 (평) <span class="opt">선택</span></label>
+                  <input id="e-area" name="area" type="text" inputmode="decimal" autocomplete="off"
+                         placeholder="예: 7.5 (㎡로 적어도 돼요)" aria-describedby="e-area-err">
+                  <p id="e-area-err" class="field-error"></p>
+                </div>
+                <div class="field">
                   <label for="e-place">동네 <span class="opt">선택</span></label>
                   <input id="e-place" name="place" type="text" maxlength="20" autocomplete="off"
                          placeholder="예: 이문동" aria-describedby="e-place-help e-place-err">
@@ -193,6 +280,28 @@
                 <button type="button" id="delete-btn" class="btn btn-danger">이 매물 삭제</button>
               </div>
             </form>
+          </section>
+
+          <section id="photo-card" class="card" aria-labelledby="photo-title">
+            <h3 id="photo-title">사진</h3>
+            <p class="help">보고 온 방 사진을 남겨 두면 나중에 헷갈리지 않아요. 이 브라우저에만 저장되고, 사진 속 위치 정보는 지워서 저장해요.</p>
+            <div id="photo-grid" class="photo-grid"></div>
+            <div class="btn-row">
+              <input id="photo-input" class="visually-hidden file-input" type="file" accept="image/*" multiple>
+              <label class="btn" for="photo-input">사진 추가</label>
+              <span id="photo-count" class="note photo-count"></span>
+            </div>
+          </section>
+
+          <section id="pin-card" class="card" aria-labelledby="pin-title">
+            <h3 id="pin-title">지도에서 위치</h3>
+            <p class="help">집 근처를 눌러 핀을 찍으면 저장해 둔 학교·직장까지 거리를 보여 줘요. 정확한 건물 대신 약 100m 단위로만 저장해요.</p>
+            <div id="pin-map" class="map map-sm" role="application" aria-label="매물 위치 지도. 누르면 핀을 찍어요."></div>
+            <div id="pin-dist" class="dist-list"></div>
+            <div class="btn-row">
+              <button type="button" id="pin-clear" class="btn" hidden>핀 지우기</button>
+              <a class="link-btn" href="#/" data-goto-places>학교·직장 저장하기</a>
+            </div>
           </section>
 
           <section class="card prepare-row" id="prepare-card" aria-labelledby="prepare-title">
@@ -571,8 +680,12 @@
   <!-- 저장 알림: 잠깐 떴다가 사라진다 -->
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-  <script type="module" src="contract.js?v=20261129h"></script>
-  <script type="module" src="listings.js?v=20261129h"></script>
-  <script type="module" src="intro.js?v=20261129h"></script>
+  <dialog id="photo-viewer" class="photo-viewer" aria-label="사진 크게 보기">
+    <img id="photo-viewer-img" alt="">
+    <form method="dialog"><button class="btn" autofocus>닫기</button></form>
+  </dialog>
+  <script type="module" src="contract.js?v=20261129i"></script>
+  <script type="module" src="listings.js?v=20261129i"></script>
+  <script type="module" src="intro.js?v=20261129i"></script>
 </body>
 </html>

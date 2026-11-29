@@ -1,5 +1,8 @@
 'use strict';
 
+import { putPhoto, deletePhotos, compressImage, photoURL, forgetPhotoURL } from './photos.js?v=20261129i';
+import { loadLeaflet, createMap, roundCoord, isCoord, distanceM, distanceText, searchPlace, SEOUL } from './map.js?v=20261129i';
+
 const STORAGE_KEY = 'zipkimi:listings:v1';
 // 계약 준비에 쓰려고 고른 매물 id
 const CHOSEN_KEY = 'zipkimi:chosen';
@@ -10,6 +13,20 @@ const ANSWERS = ['good', 'okay', 'bad'];
 const MAX_MINUTES = 180;
 // 번지(12-3), 호수(301호), 도로명 번호(이문로 107)처럼 상세 주소로 보이는 입력
 const DETAIL_ADDRESS = /\d+\s*-\s*\d+|\d+\s*(번지|호)|(로|길)\s*\d+/;
+// 학교·직장 같은 기준 장소(지도 거리 비교용)
+const PLACES_KEY = 'zipkimi:places:v1';
+const MAX_PLACES = 5;
+const MAX_PHOTOS = 8;
+const M2_PER_PYEONG = 3.3058;
+const MAX_PYEONG = 200;
+
+const ROOMS = { one: '원룸', onehalf: '1.5룸', two: '투룸', three: '쓰리룸 이상' };
+const BTYPES = { officetel: '오피스텔', villa: '빌라', dagagu: '다가구', apt: '아파트', house: '단독주택', etc: '기타' };
+const PLACE_KINDS = {
+  school: { label: '학교', icon: '🎓' },
+  work: { label: '직장', icon: '💼' },
+  other: { label: '기타', icon: '📍' },
+};
 
 const VERDICTS = {
   pass: { label: '통과', rank: 0 },
@@ -29,6 +46,7 @@ const state = {
   listings: [],
   storageOK: true,
   sort: 'score',
+  places: [],
   loaded: false, // 저장된 매물을 다 읽었는지
 };
 
@@ -95,7 +113,52 @@ function sanitizeListing(raw) {
       if (ANSWERS.includes(v)) out.answers[itemId] = v;
     }
   }
+  out.rooms = Object.hasOwn(ROOMS, raw.rooms) ? raw.rooms : '';
+  out.btype = Object.hasOwn(BTYPES, raw.btype) ? raw.btype : '';
+  out.area = typeof raw.area === 'number' && raw.area > 0 && raw.area <= MAX_PYEONG ? Math.round(raw.area * 10) / 10 : null;
+  out.photos = Array.isArray(raw.photos)
+    ? [...new Set(raw.photos.filter((x) => typeof x === 'string' && x && x.length <= 80))].slice(0, MAX_PHOTOS)
+    : [];
+  const pinned = isCoord(raw.lat, raw.lng);
+  out.lat = pinned ? roundCoord(raw.lat) : null;
+  out.lng = pinned ? roundCoord(raw.lng) : null;
   return out;
+}
+
+function hasPin(l) {
+  return l.lat != null && l.lng != null;
+}
+
+/* ---------- 기준 장소(학교·직장) ---------- */
+
+function readPlaces() {
+  try {
+    const data = JSON.parse(localStorage.getItem(PLACES_KEY) || '[]');
+    if (!Array.isArray(data)) return [];
+    return data
+      .filter((p) => p && typeof p.name === 'string' && p.name.trim() && isCoord(p.lat, p.lng))
+      .slice(0, MAX_PLACES)
+      .map((p) => ({
+        id: typeof p.id === 'string' && p.id ? p.id : newId(),
+        name: p.name.trim().slice(0, 20),
+        kind: Object.hasOwn(PLACE_KINDS, p.kind) ? p.kind : 'other',
+        lat: roundCoord(p.lat),
+        lng: roundCoord(p.lng),
+      }));
+  } catch {
+    return [];
+  }
+}
+
+function savePlaces() {
+  if (!state.storageOK) return false;
+  try {
+    localStorage.setItem(PLACES_KEY, JSON.stringify(state.places));
+    return true;
+  } catch {
+    showStorageWarning('저장 공간이 부족하거나 브라우저가 저장을 막아서 기준 장소를 저장하지 못했어요.');
+    return false;
+  }
 }
 
 function parseListings(data) {
@@ -325,7 +388,40 @@ function validateForm(form, excludeId) {
     if (r.error) errors[key] = r.error;
     else values[key] = r.value;
   }
+  values.rooms = Object.hasOwn(ROOMS, form.elements.rooms.value) ? form.elements.rooms.value : '';
+  values.btype = Object.hasOwn(BTYPES, form.elements.btype.value) ? form.elements.btype.value : '';
+  const area = parseArea(form.elements.area.value);
+  if (area.error) errors.area = area.error;
+  else values.area = area.value;
   return { values, errors };
+}
+
+// 평으로 받는다. '24㎡', '24m2'처럼 제곱미터로 적으면 평으로 바꾼다.
+function parseArea(raw) {
+  let s = raw.trim().replace(/[,\s]/g, '');
+  if (s === '') return { value: null };
+  const m2 = /(㎡|m2|m²|제곱미터)$/i.test(s);
+  s = s.replace(/(㎡|m2|m²|제곱미터|평)$/i, '');
+  if (!/^\d+(\.\d+)?$/.test(s)) return { error: '면적은 숫자로 적어 주세요(예: 7.5평 또는 24㎡). 모르면 비워 두세요.' };
+  let n = Number(s);
+  if (m2) n /= M2_PER_PYEONG;
+  n = Math.round(n * 10) / 10;
+  if (n <= 0) return { error: '면적은 0보다 커야 해요.' };
+  if (n > MAX_PYEONG) return { error: `면적은 ${MAX_PYEONG}평 이하로 적어 주세요. ㎡로 적었다면 끝에 ㎡를 붙여 주세요.` };
+  return { value: n };
+}
+
+function areaText(a) {
+  return `${a}평(${(a * M2_PER_PYEONG).toFixed(1)}㎡)`;
+}
+
+// '투룸 · 오피스텔 · 7.5평(24.8㎡)'
+function specText(l) {
+  const parts = [];
+  if (l.rooms) parts.push(ROOMS[l.rooms]);
+  if (l.btype) parts.push(BTYPES[l.btype]);
+  if (l.area != null) parts.push(areaText(l.area));
+  return parts.join(' · ');
 }
 
 function parseMinutes(raw, top, ex) {
@@ -425,6 +521,7 @@ function sortedListings() {
     monthly: (a, b) => monthly(a) - monthly(b) || b.s.score - a.s.score,
     deposit: (a, b) => a.l.deposit - b.l.deposit || b.s.score - a.s.score,
     school: (a, b) => minutes(a.l.school) - minutes(b.l.school) || b.s.score - a.s.score,
+    place: (a, b) => toFirstPlace(a.l) - toFirstPlace(b.l) || b.s.score - a.s.score,
     recent: (a, b) => b.l.createdAt - a.l.createdAt,
   };
   return withScore.sort(sorters[state.sort] || sorters.score);
@@ -436,12 +533,24 @@ function verdictNote(s) {
   return '필수 모두 확인';
 }
 
+// 첫 번째 기준 장소까지 거리(m). 핀이나 장소가 없으면 맨 뒤로.
+function toFirstPlace(l) {
+  const p = state.places[0];
+  return p && hasPin(l) ? distanceM(l, p) : Infinity;
+}
+
+function placeLine(l, p) {
+  return `<span class="ref-dist">${PLACE_KINDS[p.kind].icon} ${esc(p.name)} <b>${distanceText(distanceM(l, p))}</b></span>`;
+}
+
 function refText(l) {
   const parts = [];
   if (l.place) parts.push(esc(l.place));
   if (l.school != null) parts.push(`학교까지 도보 ${l.school}분`);
   if (l.station != null) parts.push(`역까지 도보 ${l.station}분`);
-  return parts.length ? parts.join(' · ') : '입력 안 함 · 매물을 열어 기본 정보·위치에서 입력';
+  const dists = hasPin(l) ? state.places.map((p) => placeLine(l, p)).join('') : '';
+  if (!parts.length && !dists) return '입력 안 함 · 매물을 열어 기본 정보·위치에서 입력';
+  return parts.join(' · ') + dists;
 }
 
 function renderCompare() {
@@ -466,10 +575,12 @@ function renderCompare() {
     const p = s.parts;
     return `
       <li class="listing-card verdict-${s.verdict} ${best ? 'best' : ''} ${chosen ? 'chosen' : ''}">
+        ${l.photos.length ? `<div class="lc-photo"><img data-photo="${esc(l.photos[0])}" alt="" loading="lazy">${l.photos.length > 1 ? `<span class="lc-photo-count">사진 ${l.photos.length}</span>` : ''}</div>` : ''}
         <div class="lc-head">
           <h3 class="lc-name"><a href="#/listing/${encodeURIComponent(l.id)}" data-id="${esc(l.id)}">${esc(l.name)}</a></h3>
           ${gradeBadge(s)}
         </div>
+        ${specText(l) ? `<p class="lc-spec">${esc(specText(l))}</p>` : ''}
         <div class="lc-tags">
           ${chosen ? '<span class="badge-chosen">계약 준비 중</span>' : ''}
           ${best ? '<span class="badge-best">추천</span>' : ''}
@@ -498,6 +609,12 @@ function renderCompare() {
     <ul class="listing-grid" role="list" aria-label="매물 ${rows.length}개, ${esc($('#sort-select').selectedOptions[0].textContent)}">
       ${cards}
     </ul>`;
+  hydratePhotos(body);
+}
+
+function renderListView() {
+  renderCompare();
+  renderPlacesCard();
 }
 
 /* ---------- 계약 준비 화면: 고른 집 요약 ---------- */
@@ -559,6 +676,7 @@ const DEMO_LISTING = {
   name: '예시 · 이문동 3층 남향',
   deposit: 1000, rent: 50, fee: 7,
   place: '이문동', school: 8, station: 5,
+  rooms: 'one', btype: 'dagagu', area: 6, lat: 37.594, lng: 127.058, photos: [],
   answers: {
     // 1단계 필수: 모두 확인 완료 → 통과
     'move-in-report': 'good', 'fixed-date': 'good', registry: 'good', 'owner-match': 'good', residential: 'good',
@@ -607,6 +725,8 @@ function deleteListing(listing) {
   state.listings = state.listings.filter((l) => l.id !== listing.id);
   if (readChosen() === listing.id) writeChosen(null);
   save();
+  listing.photos.forEach(forgetPhotoURL);
+  deletePhotos(listing.photos).catch(() => { /* 사진 저장소를 못 쓰면 지울 것도 없다 */ });
   currentId = null;
   const done = () => setAppStatus(`<div class="notice notice-info"><p>‘${esc(listing.name)}’ 매물을 삭제했어요.</p></div>`);
   if (location.hash === '#/' || location.hash === '') {
@@ -673,7 +793,12 @@ function renderDetail(listing) {
   form.elements.place.value = listing.place;
   form.elements.school.value = listing.school ?? '';
   form.elements.station.value = listing.station ?? '';
+  form.elements.rooms.value = listing.rooms;
+  form.elements.btype.value = listing.btype;
+  form.elements.area.value = listing.area ?? '';
   showFormErrors(form, 'e', {});
+  renderPhotos(listing);
+  renderPin(listing);
   const chosen = readChosen() === listing.id;
   $('#prepare-btn').textContent = chosen ? '계약 준비 이어서 하기' : '이 집으로 정했어요';
   $('#prepare-title').textContent = chosen ? '이 집으로 계약 준비 중이에요' : '이 집으로 정했나요?';
@@ -724,9 +849,313 @@ function renderDetail(listing) {
   updateDetailScore(listing);
 }
 
+/* ---------- 사진 ---------- */
+
+// root 안의 img[data-photo]에 저장된 사진을 채운다
+async function hydratePhotos(root) {
+  for (const img of root.querySelectorAll('img[data-photo]')) {
+    try {
+      const url = await photoURL(img.dataset.photo);
+      if (url) img.src = url;
+      else img.parentElement.classList.add('photo-missing');
+    } catch {
+      img.parentElement.classList.add('photo-missing');
+    }
+  }
+}
+
+function renderPhotos(listing) {
+  const grid = $('#photo-grid');
+  const ids = listing.photos;
+  const full = ids.length >= MAX_PHOTOS;
+  $('#photo-input').disabled = full;
+  $('#photo-count').textContent = full ? `최대 ${MAX_PHOTOS}장까지 넣었어요` : `${ids.length}/${MAX_PHOTOS}장`;
+  if (!ids.length) {
+    grid.innerHTML = '<p class="note photo-empty">아직 사진이 없어요. 방·창밖·욕실·현관처럼 비교할 때 볼 곳을 찍어 두세요.</p>';
+    return;
+  }
+  grid.innerHTML = ids.map((id, i) => `
+    <figure class="photo">
+      <button type="button" class="photo-open" data-open-photo="${esc(id)}" aria-label="사진 ${i + 1} 크게 보기"><img data-photo="${esc(id)}" alt=""></button>
+      <button type="button" class="photo-del" data-del-photo="${esc(id)}" aria-label="사진 ${i + 1} 지우기"><span aria-hidden="true">×</span></button>
+    </figure>`).join('');
+  hydratePhotos(grid);
+}
+
+async function addPhotos(listing, files) {
+  const room = MAX_PHOTOS - listing.photos.length;
+  const take = files.slice(0, room);
+  $('#photo-count').textContent = '사진을 줄여서 저장하는 중…';
+  let added = 0;
+  let failMsg = '';
+  for (const f of take) {
+    try {
+      const blob = await compressImage(f);
+      const id = `${listing.id}-${newId()}`;
+      await putPhoto(id, blob);
+      listing.photos.push(id);
+      added += 1;
+    } catch (err) {
+      failMsg = err.message || '사진을 저장하지 못했어요.';
+    }
+  }
+  if (added) {
+    listing.updatedAt = Date.now();
+    save();
+  }
+  if (currentId === listing.id) renderPhotos(listing);
+  if (failMsg) showToast(added ? `${added}장만 저장했어요. ${failMsg}` : failMsg, false);
+  else if (files.length > room) showToast(`사진은 매물마다 ${MAX_PHOTOS}장까지예요. ${added}장만 추가했어요.`, false);
+  else showToast(`✓ 사진 ${added}장을 저장했어요`);
+}
+
+async function removePhoto(listing, id) {
+  if (!confirm('이 사진을 지울까요? 되돌릴 수 없어요.')) return;
+  listing.photos = listing.photos.filter((x) => x !== id);
+  listing.updatedAt = Date.now();
+  save();
+  forgetPhotoURL(id);
+  deletePhotos([id]).catch(() => {});
+  renderPhotos(listing);
+  showToast('✓ 사진을 지웠어요');
+}
+
+async function openPhoto(id) {
+  const url = await photoURL(id).catch(() => null);
+  if (!url) return;
+  const dlg = $('#photo-viewer');
+  $('#photo-viewer-img').src = url;
+  if (typeof dlg.showModal === 'function') dlg.showModal();
+  else window.open(url, '_blank', 'noopener');
+}
+
+/* ---------- 지도 ---------- */
+
+const maps = { compare: null, compareLayer: null, pin: null, pinLayer: null };
+let pickingPlace = false;
+
+function homeIcon(L, label) {
+  return L.divIcon({ className: 'pin pin-home', html: `<span>${esc(label)}</span>`, iconSize: [30, 30], iconAnchor: [15, 15] });
+}
+
+function placeIcon(L, p) {
+  return L.divIcon({ className: 'pin pin-place', html: `<span aria-hidden="true">${PLACE_KINDS[p.kind].icon}</span>`, iconSize: [34, 34], iconAnchor: [17, 17] });
+}
+
+function fitTo(map, pts, singleZoom) {
+  if (!pts.length) map.setView(SEOUL, 12);
+  else if (pts.length === 1) map.setView(pts[0], singleZoom);
+  else map.fitBounds(pts, { padding: [36, 36], maxZoom: 16 });
+}
+
+function addPlaceMarkers(L, layer, pts) {
+  for (const p of state.places) {
+    L.marker([p.lat, p.lng], { icon: placeIcon(L, p), title: `${PLACE_KINDS[p.kind].label}: ${p.name}` })
+      .bindTooltip(esc(p.name), { direction: 'top', offset: [0, -14] })
+      .addTo(layer);
+    pts.push([p.lat, p.lng]);
+  }
+}
+
+// 지도 라이브러리를 불러온다. 실패하면 지도 자리에 안내를 보여 준다.
+async function leafletFor(el) {
+  try {
+    const L = await loadLeaflet();
+    el.querySelector('.map-error')?.remove();
+    return L;
+  } catch (e) {
+    if (!el.querySelector('.map-error')) el.insertAdjacentHTML('afterbegin', `<p class="map-error">${esc(e.message)} 거리 비교는 저장된 위치로 계속 볼 수 있어요.</p>`);
+    return null;
+  }
+}
+
+// 상세 화면: 이 매물 핀 + 기준 장소
+async function renderPin(listing, refit = true) {
+  $('#pin-clear').hidden = !hasPin(listing);
+  renderPinDist(listing);
+  const el = $('#pin-map');
+  const L = await leafletFor(el);
+  if (!L || currentId !== listing.id) return;
+  if (!maps.pin) {
+    maps.pin = createMap(L, el, onPinClick);
+    maps.pinLayer = L.layerGroup().addTo(maps.pin);
+  }
+  maps.pin.invalidateSize();
+  maps.pinLayer.clearLayers();
+  const pts = [];
+  addPlaceMarkers(L, maps.pinLayer, pts);
+  if (hasPin(listing)) {
+    L.marker([listing.lat, listing.lng], { icon: homeIcon(L, '집'), title: '이 매물 위치' }).addTo(maps.pinLayer);
+  }
+  if (refit) fitTo(maps.pin, hasPin(listing) ? [[listing.lat, listing.lng]] : pts, 15);
+}
+
+function renderPinDist(listing) {
+  const el = $('#pin-dist');
+  if (!state.places.length) {
+    el.innerHTML = '<p class="note">학교·직장을 저장하면 여기서 거리를 바로 볼 수 있어요.</p>';
+  } else if (!hasPin(listing)) {
+    el.innerHTML = '<p class="note">지도에서 집 근처를 누르면 기준 장소까지 거리가 나와요.</p>';
+  } else {
+    el.innerHTML = state.places.map((p) => placeLine(listing, p)).join('');
+  }
+}
+
+function onPinClick(latlng) {
+  const listing = findListing(currentId);
+  if (!listing) return;
+  listing.lat = roundCoord(latlng.lat);
+  listing.lng = roundCoord(latlng.lng);
+  listing.updatedAt = Date.now();
+  const ok = save();
+  renderPin(listing, false);
+  showToast(ok ? '✓ 위치를 저장했어요' : SAVE_FAILED, ok);
+}
+
+// 비교 화면: 기준 장소 목록 + 지도 + 거리표
+async function renderPlacesCard() {
+  renderPlacesList();
+  renderDistTable();
+  const el = $('#compare-map');
+  const L = await leafletFor(el);
+  if (!L || document.body.dataset.view !== 'list') return;
+  if (!maps.compare) {
+    maps.compare = createMap(L, el, onCompareMapClick);
+    maps.compareLayer = L.layerGroup().addTo(maps.compare);
+  }
+  maps.compare.invalidateSize();
+  maps.compareLayer.clearLayers();
+  const pts = [];
+  addPlaceMarkers(L, maps.compareLayer, pts);
+  pinnedRows().forEach(({ l }, i) => {
+    L.marker([l.lat, l.lng], { icon: homeIcon(L, String(i + 1)), title: l.name })
+      .bindPopup(`<a href="#/listing/${encodeURIComponent(l.id)}">${esc(l.name)}</a>${specText(l) ? `<br>${esc(specText(l))}` : ''}`)
+      .addTo(maps.compareLayer);
+    pts.push([l.lat, l.lng]);
+  });
+  fitTo(maps.compare, pts, 14);
+}
+
+function pinnedRows() {
+  return state.listings.length ? sortedListings().filter(({ l }) => hasPin(l)) : [];
+}
+
+function renderPlacesList() {
+  const list = $('#places-list');
+  list.innerHTML = state.places.map((p, i) => `
+    <li class="place-chip">
+      <span aria-hidden="true">${PLACE_KINDS[p.kind].icon}</span>
+      <span><span class="visually-hidden">${PLACE_KINDS[p.kind].label}: </span>${esc(p.name)}</span>
+      ${i === 0 && state.places.length > 1 ? '<small class="note">정렬 기준</small>' : ''}
+      <button type="button" class="chip-del" data-del-place="${esc(p.id)}" aria-label="${esc(p.name)} 기준 장소 지우기"><span aria-hidden="true">×</span></button>
+    </li>`).join('');
+  const full = state.places.length >= MAX_PLACES;
+  for (const el of $('#place-form').elements) el.disabled = full;
+  if (full) $('#place-results').innerHTML = `<p class="note">기준 장소는 ${MAX_PLACES}개까지 저장할 수 있어요. 하나를 지우면 다시 추가할 수 있어요.</p>`;
+}
+
+function renderDistTable() {
+  const el = $('#dist-table');
+  if (!state.listings.length) { el.innerHTML = ''; return; }
+  const rows = pinnedRows();
+  const unpinned = state.listings.filter((l) => !hasPin(l));
+  const missing = unpinned.length
+    ? `<p class="note">지도 핀이 없는 매물 ${unpinned.length}개: ${unpinned.map((l) => `<a class="link-btn" href="#/listing/${encodeURIComponent(l.id)}">${esc(l.name)}</a>`).join(', ')}. 매물을 열어 ‘지도에서 위치’에서 핀을 찍어 주세요.</p>`
+    : '';
+  if (!state.places.length || !rows.length) {
+    el.innerHTML = (state.places.length ? '' : '<p class="note">학교나 직장을 저장하면 매물별 거리 비교표가 나와요.</p>') + missing;
+    return;
+  }
+  const best = state.places.map((p) => Math.min(...rows.map(({ l }) => distanceM(l, p))));
+  el.innerHTML = `
+    <div class="table-scroll">
+      <table class="dist-table">
+        <caption class="visually-hidden">매물별 기준 장소까지 거리(직선거리 어림)</caption>
+        <thead><tr><th scope="col">매물</th>${state.places.map((p) => `<th scope="col">${PLACE_KINDS[p.kind].icon} ${esc(p.name)}</th>`).join('')}</tr></thead>
+        <tbody>
+          ${rows.map(({ l }, i) => `
+            <tr>
+              <th scope="row"><span class="pin-num" aria-hidden="true">${i + 1}</span> <a href="#/listing/${encodeURIComponent(l.id)}">${esc(l.name)}</a></th>
+              ${state.places.map((p, j) => {
+                const m = distanceM(l, p);
+                const top = rows.length > 1 && m === best[j];
+                return `<td class="${top ? 'dist-best' : ''}">${distanceText(m)}${top ? '<span class="visually-hidden"> (가장 가까움)</span>' : ''}</td>`;
+              }).join('')}
+            </tr>`).join('')}
+        </tbody>
+      </table>
+    </div>
+    ${missing}`;
+}
+
+function setPicking(on) {
+  pickingPlace = on;
+  const btn = $('#place-pick');
+  btn.setAttribute('aria-pressed', String(on));
+  btn.textContent = on ? '찍기 취소' : '지도에서 찍기';
+  $('#compare-map').classList.toggle('picking', on);
+  if (on) $('#place-results').innerHTML = '<p class="note">지도에서 장소를 눌러 주세요.</p>';
+}
+
+function placeName() {
+  const input = $('#p-name');
+  const name = input.value.trim();
+  if (!name) {
+    $('#place-results').innerHTML = '<p class="field-error">장소 이름을 먼저 적어 주세요(예: 한국외대 서울캠퍼스).</p>';
+    input.focus();
+    return null;
+  }
+  return name;
+}
+
+function addPlace(name, lat, lng) {
+  if (state.places.length >= MAX_PLACES) return;
+  const kind = $('#p-kind').value;
+  state.places.push({ id: newId(), name: name.slice(0, 20), kind: Object.hasOwn(PLACE_KINDS, kind) ? kind : 'other', lat: roundCoord(lat), lng: roundCoord(lng) });
+  const ok = savePlaces();
+  $('#p-name').value = '';
+  $('#place-results').innerHTML = '';
+  setPicking(false);
+  renderListView();
+  showToast(ok ? `✓ ‘${name}’을 기준 장소로 저장했어요` : SAVE_FAILED, ok);
+}
+
+function onCompareMapClick(latlng) {
+  if (!pickingPlace) return;
+  const name = placeName();
+  if (name) addPlace(name, latlng.lat, latlng.lng);
+}
+
+let searchResults = [];
+
+async function runPlaceSearch() {
+  const name = placeName();
+  if (!name) return;
+  setPicking(false);
+  const box = $('#place-results');
+  box.innerHTML = '<p class="note"><span class="spinner spinner-sm" aria-hidden="true"></span> 찾는 중…</p>';
+  try {
+    searchResults = await searchPlace(name);
+  } catch (e) {
+    box.innerHTML = `<p class="field-error">${esc(e.message)}</p>`;
+    return;
+  }
+  if (!searchResults.length) {
+    box.innerHTML = '<p class="note">검색 결과가 없어요. 이름을 짧게 바꿔 보거나 ‘지도에서 찍기’로 직접 찍어 주세요.</p>';
+    return;
+  }
+  box.innerHTML = `
+    <p class="note">맞는 곳을 고르면 ‘${esc(name)}’ 이름으로 저장해요.</p>
+    <ul class="result-list" role="list">
+      ${searchResults.map((r, i) => `<li><button type="button" class="result-btn" data-result="${i}"><b>${esc(r.name)}</b><small>${esc(r.label)}</small></button></li>`).join('')}
+    </ul>`;
+  box.querySelector('.result-btn').focus();
+}
+
 /* ---------- 화면 전환 ---------- */
 
 let currentId = null;
+let focusPlaces = false; // 상세의 '학교·직장 저장하기'로 왔을 때 지도 카드로 이동
 
 function isContractRoute() {
   if (location.hash.startsWith('#/contract')) return true;
@@ -786,8 +1215,12 @@ function route() {
   // 매물이 있으면 비교 카드가 먼저 보이도록 추가 폼을 접어 둔다.
   $('#add-card').open = state.listings.length === 0;
   document.title = '매물 비교 · 집키미';
-  renderCompare();
-  if (prevId) {
+  renderListView();
+  if (focusPlaces) {
+    focusPlaces = false;
+    $('#map-card').scrollIntoView({ block: 'start' });
+    $('#p-name').focus({ preventScroll: true });
+  } else if (prevId) {
     const link = document.querySelector(`#compare-body a[data-id="${CSS.escape(prevId)}"]`);
     if (link) link.focus();
   }
@@ -828,7 +1261,7 @@ function bindEvents() {
     showFormErrors(form, 'f', errors);
     if (Object.keys(errors).length) return;
     const now = Date.now();
-    const listing = { id: newId(), ...values, place: '', school: null, station: null, answers: {}, createdAt: now, updatedAt: now };
+    const listing = { id: newId(), ...values, place: '', school: null, station: null, lat: null, lng: null, photos: [], answers: {}, createdAt: now, updatedAt: now };
     state.listings.push(listing);
     save();
     form.reset();
@@ -859,7 +1292,7 @@ function bindEvents() {
 
   $('#sort-select').addEventListener('change', (e) => {
     state.sort = e.target.value;
-    renderCompare();
+    renderListView();
   });
 
   $('#back-btn').addEventListener('click', () => {
@@ -899,6 +1332,71 @@ function bindEvents() {
     const ok = save();
     updateDetailScore(listing);
     showToast(ok ? '✓ 저장했어요' : SAVE_FAILED, ok);
+  });
+
+  // 사진
+  $('#photo-input').addEventListener('change', (e) => {
+    const files = [...e.target.files];
+    e.target.value = '';
+    const listing = findListing(currentId);
+    if (listing && files.length) addPhotos(listing, files);
+  });
+  $('#photo-grid').addEventListener('click', (e) => {
+    const listing = findListing(currentId);
+    if (!listing) return;
+    const del = e.target.closest('[data-del-photo]');
+    if (del) { removePhoto(listing, del.dataset.delPhoto); return; }
+    const open = e.target.closest('[data-open-photo]');
+    if (open) openPhoto(open.dataset.openPhoto);
+  });
+  $('#photo-viewer').addEventListener('click', (e) => {
+    if (e.target === e.currentTarget) e.currentTarget.close(); // 사진 바깥을 누르면 닫기
+  });
+
+  // 지도: 상세 화면 핀
+  $('#pin-clear').addEventListener('click', () => {
+    const listing = findListing(currentId);
+    if (!listing) return;
+    listing.lat = null;
+    listing.lng = null;
+    listing.updatedAt = Date.now();
+    const ok = save();
+    renderPin(listing, false);
+    showToast(ok ? '✓ 핀을 지웠어요' : SAVE_FAILED, ok);
+  });
+  document.querySelector('[data-goto-places]').addEventListener('click', (e) => {
+    e.preventDefault();
+    focusPlaces = true;
+    location.hash = '#/';
+  });
+
+  // 지도: 기준 장소
+  $('#place-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    runPlaceSearch();
+  });
+  $('#place-pick').addEventListener('click', () => {
+    if (pickingPlace) { setPicking(false); $('#place-results').innerHTML = ''; return; }
+    if (!placeName()) return;
+    setPicking(true);
+    $('#compare-map').scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  });
+  $('#place-results').addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-result]');
+    if (!btn) return;
+    const r = searchResults[Number(btn.dataset.result)];
+    if (r) addPlace($('#p-name').value.trim() || r.name, r.lat, r.lng);
+  });
+  $('#places-list').addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-del-place]');
+    if (!btn) return;
+    const p = state.places.find((x) => x.id === btn.dataset.delPlace);
+    if (!p || !confirm(`‘${p.name}’ 기준 장소를 지울까요?`)) return;
+    state.places = state.places.filter((x) => x.id !== p.id);
+    savePlaces();
+    $('#place-results').innerHTML = '';
+    renderListView();
+    showToast('✓ 기준 장소를 지웠어요');
   });
 }
 
@@ -969,6 +1467,7 @@ async function init() {
     return;
   }
   state.listings = saved.listings;
+  state.places = readPlaces();
   state.loaded = true;
   setAppStatus('');
   route();
