@@ -511,7 +511,7 @@ function renderContractHome() {
     el.innerHTML = `
       <div class="notice notice-info">
         <p><strong>아직 고른 집이 없어서 예시 계약으로 보여 드려요.</strong> 매물 상세 맨 아래 ‘이 집으로 정했어요’를 누르면 그 집 금액으로 바뀌어요.</p>
-        <div class="btn-row"><a class="btn" href="#/">매물 비교로 가기</a><button type="button" class="btn btn-demo" data-demo>매물 예시 불러오기</button></div>
+        <div class="btn-row"><a class="btn" href="#/">매물 비교로 가기</a></div>
       </div>`;
     return;
   }
