@@ -147,7 +147,6 @@
               <option value="score">판정·점수 순</option>
               <option value="monthly">월 고정비 낮은 순</option>
               <option value="deposit">보증금 낮은 순</option>
-              <option value="school">학교 가까운 순 (참고 · 점수와 무관)</option>
               <option value="place">기준 장소 가까운 순 (참고 · 점수와 무관)</option>
               <option value="recent">최근 추가 순</option>
             </select>
@@ -190,7 +189,7 @@
       </section>
     </div>
 
-    <!-- 매물 상세 화면: 체크리스트 → 기본 정보·위치 → 이 집으로 정했어요 -->
+    <!-- 매물 상세 화면: 체크리스트 → 사진 → 위치 → 이 집으로 정했어요 -->
     <div id="detail-view" hidden>
       <div class="detail-top">
         <button type="button" id="back-btn" class="btn">← 목록</button>
@@ -204,88 +203,6 @@
             <h3 id="check-title" class="visually-hidden">체크리스트</h3>
             <p class="autosave-note" id="autosave-note"><span class="autosave-dot" aria-hidden="true"></span><strong>자동 저장</strong> 고르는 즉시 이 브라우저에만 저장돼요.</p>
             <div id="checklist-body"></div>
-          </section>
-
-          <section id="info-card" class="card" aria-labelledby="info-title">
-            <h3 id="info-title">기본 정보·위치</h3>
-            <p class="help">위치 정보는 점수에 반영되지 않고, 비교 카드에 참고로만 보여 줘요.</p>
-            <form id="edit-form" novalidate>
-              <div id="edit-form-error" class="notice notice-error" role="alert" hidden></div>
-              <div class="field-grid">
-                <div class="field field-wide">
-                  <label for="e-name">매물 이름</label>
-                  <input id="e-name" name="name" type="text" maxlength="30" autocomplete="off" aria-describedby="e-name-err">
-                  <p id="e-name-err" class="field-error"></p>
-                </div>
-                <div class="field">
-                  <label for="e-deposit">보증금 (만원)</label>
-                  <input id="e-deposit" name="deposit" type="text" inputmode="numeric" autocomplete="off" aria-describedby="e-deposit-err">
-                  <p id="e-deposit-err" class="field-error"></p>
-                </div>
-                <div class="field">
-                  <label for="e-rent">월세 (만원)</label>
-                  <input id="e-rent" name="rent" type="text" inputmode="numeric" autocomplete="off" aria-describedby="e-rent-err">
-                  <p id="e-rent-err" class="field-error"></p>
-                </div>
-                <div class="field">
-                  <label for="e-fee">관리비 (만원) <span class="opt">선택</span></label>
-                  <input id="e-fee" name="fee" type="text" inputmode="numeric" autocomplete="off" placeholder="없으면 비워 두세요" aria-describedby="e-fee-err">
-                  <p id="e-fee-err" class="field-error"></p>
-                </div>
-                <div class="field">
-                  <label for="e-rooms">방 구조 <span class="opt">선택</span></label>
-                  <select id="e-rooms" name="rooms">
-                    <option value="">고르지 않음</option>
-                    <option value="one">원룸</option>
-                    <option value="onehalf">1.5룸</option>
-                    <option value="two">투룸</option>
-                    <option value="three">쓰리룸 이상</option>
-                  </select>
-                </div>
-                <div class="field">
-                  <label for="e-btype">건물 형태 <span class="opt">선택</span></label>
-                  <select id="e-btype" name="btype" aria-describedby="e-btype-help">
-                    <option value="">고르지 않음</option>
-                    <option value="officetel">오피스텔</option>
-                    <option value="villa">빌라(다세대·연립)</option>
-                    <option value="dagagu">다가구 주택</option>
-                    <option value="apt">아파트</option>
-                    <option value="house">단독주택</option>
-                    <option value="etc">기타</option>
-                  </select>
-                  <p id="e-btype-help" class="help">모르면 등기부의 ‘건물 용도’에서 확인할 수 있어요.</p>
-                </div>
-                <div class="field">
-                  <label for="e-area">전용 면적 (평) <span class="opt">선택</span></label>
-                  <input id="e-area" name="area" type="text" inputmode="decimal" autocomplete="off"
-                         placeholder="예: 7.5 (㎡로 적어도 돼요)" aria-describedby="e-area-err">
-                  <p id="e-area-err" class="field-error"></p>
-                </div>
-                <div class="field">
-                  <label for="e-place">동네 <span class="opt">선택</span></label>
-                  <input id="e-place" name="place" type="text" maxlength="20" autocomplete="off"
-                         placeholder="예: 이문동" aria-describedby="e-place-help e-place-err">
-                  <p id="e-place-help" class="help">동 이름까지만 적어요. 번지·호수는 적지 마세요.</p>
-                  <p id="e-place-err" class="field-error"></p>
-                </div>
-                <div class="field">
-                  <label for="e-school">학교까지 도보 (분) <span class="opt">선택</span></label>
-                  <input id="e-school" name="school" type="text" inputmode="numeric" autocomplete="off"
-                         placeholder="예: 7" aria-describedby="e-school-err">
-                  <p id="e-school-err" class="field-error"></p>
-                </div>
-                <div class="field">
-                  <label for="e-station">가까운 역까지 도보 (분) <span class="opt">선택</span></label>
-                  <input id="e-station" name="station" type="text" inputmode="numeric" autocomplete="off"
-                         placeholder="예: 5" aria-describedby="e-station-err">
-                  <p id="e-station-err" class="field-error"></p>
-                </div>
-              </div>
-              <div class="btn-row">
-                <button type="submit" class="btn btn-primary">정보 저장</button>
-                <button type="button" id="delete-btn" class="btn btn-danger">이 매물 삭제</button>
-              </div>
-            </form>
           </section>
 
           <section id="photo-card" class="card" aria-labelledby="photo-title">

@@ -11,8 +11,6 @@ const FETCH_TIMEOUT_MS = 10000;
 const MAX_LISTINGS = 30;
 const ANSWERS = ['good', 'okay', 'bad'];
 const MAX_MINUTES = 180;
-// 번지(12-3), 호수(301호), 도로명 번호(이문로 107)처럼 상세 주소로 보이는 입력
-const DETAIL_ADDRESS = /\d+\s*-\s*\d+|\d+\s*(번지|호)|(로|길)\s*\d+/;
 // 학교·직장 같은 기준 장소(지도 거리 비교용)
 const PLACES_KEY = 'zipkimi:places:v1';
 const MAX_PLACES = 5;
@@ -437,38 +435,6 @@ function specText(l) {
   return parts.join(' · ');
 }
 
-function parseMinutes(raw, top, ex) {
-  const s = raw.trim().replace(/분$/, '');
-  if (s === '') return { value: null };
-  if (!/^\d+$/.test(s)) return { error: `${top} 분 단위 숫자만 입력하세요(예: ${ex}). 모르면 비워 두세요.` };
-  const n = Number(s);
-  if (n > MAX_MINUTES) return { error: `${top} ${MAX_MINUTES}분 이하로 입력하세요. 걸어서 가기 어려운 거리면 비워 두세요.` };
-  return { value: n };
-}
-
-// 기본 정보·위치를 한 폼에서 검사합니다
-function validateDetail(form, excludeId) {
-  const base = validateForm(form, excludeId);
-  const ref = validateRef(form);
-  return { values: { ...base.values, ...ref.values }, errors: { ...base.errors, ...ref.errors } };
-}
-
-function validateRef(form) {
-  const errors = {};
-  const values = {};
-  const place = form.elements.place.value.trim();
-  if (place.length > 20) errors.place = '동네는 20자 이하로 적어 주세요.';
-  else if (DETAIL_ADDRESS.test(place)) errors.place = '번지·호수·도로명 번호 같은 상세 주소는 적지 않아요. 동 이름까지만 적어 주세요(예: 이문동).';
-  values.place = place;
-  const school = parseMinutes(form.elements.school.value, '학교까지 도보 시간은', 7);
-  const station = parseMinutes(form.elements.station.value, '역까지 도보 시간은', 5);
-  if (school.error) errors.school = school.error;
-  else values.school = school.value;
-  if (station.error) errors.station = station.error;
-  else values.station = station.value;
-  return { values, errors };
-}
-
 let toastTimer = null;
 
 // 화면 아래에 잠깐 떴다가 사라지는 알림. 화면 읽기 프로그램에도 읽힌다.
@@ -484,18 +450,6 @@ function showToast(msg, ok = true) {
 }
 
 const SAVE_FAILED = '저장하지 못했어요. 화면 위쪽 안내를 확인해 주세요.';
-
-function flashNotice(box, ok, okMsg) {
-  if (ok) {
-    box.hidden = true;
-    showToast(`✓ ${okMsg}`);
-    return;
-  }
-  box.className = 'notice notice-error';
-  box.textContent = '바뀐 정보를 저장하지 못했어요. 위 경고를 확인해 주세요.';
-  box.hidden = false;
-  showToast(SAVE_FAILED, false);
-}
 
 function showFormErrors(form, prefix, errors) {
   const box = document.getElementById(`${form.id}-error`);
@@ -528,12 +482,10 @@ function showFormErrors(form, prefix, errors) {
 function sortedListings() {
   const withScore = state.listings.map((l) => ({ l, s: scoreOf(l) }));
   const monthly = (x) => x.l.rent + x.l.fee;
-  const minutes = (v) => (v == null ? Infinity : v);
   const sorters = {
     score: (a, b) => VERDICTS[a.s.verdict].rank - VERDICTS[b.s.verdict].rank || b.s.score - a.s.score || monthly(a) - monthly(b),
     monthly: (a, b) => monthly(a) - monthly(b) || b.s.score - a.s.score,
     deposit: (a, b) => a.l.deposit - b.l.deposit || b.s.score - a.s.score,
-    school: (a, b) => minutes(a.l.school) - minutes(b.l.school) || b.s.score - a.s.score,
     place: (a, b) => toFirstPlace(a.l) - toFirstPlace(b.l) || b.s.score - a.s.score,
     recent: (a, b) => b.l.createdAt - a.l.createdAt,
   };
@@ -562,7 +514,7 @@ function refText(l) {
   if (l.school != null) parts.push(`학교까지 도보 ${l.school}분`);
   if (l.station != null) parts.push(`역까지 도보 ${l.station}분`);
   const dists = hasPin(l) ? state.places.map((p) => placeLine(l, p)).join('') : '';
-  if (!parts.length && !dists) return '입력 안 함 · 매물을 열어 기본 정보·위치에서 입력';
+  if (!parts.length && !dists) return '입력 안 함 · 매물을 열어 위치(도로명 주소)에서 입력';
   return parts.join(' · ') + dists;
 }
 
@@ -650,27 +602,30 @@ function renderContractHome() {
   const href = `#/listing/${encodeURIComponent(listing.id)}`;
   const essDone = !s.unknown.length && !s.failed.length;
   const ess = essDone
-    ? '<p class="ess-status ess-ok">필수 항목 확인 완료</p>'
-    : `<a class="ess-status ess-need" href="${href}">필수 항목 확인 필요 <span aria-hidden="true">→</span></a>`;
+    ? '<span class="ess-status ess-ok">필수 항목 확인 완료</span>'
+    : `<span class="ess-status ess-need">필수 미확인 ${s.unknown.length}개</span>`;
   const warn = s.verdict === 'fail'
     ? `<div class="notice notice-error"><p><strong>필수 항목에 ‘문제 있음’이 있어요.</strong> ${esc(s.failed.join(', '))}. 계약하기 전에 꼭 다시 확인하세요.</p></div>`
     : '';
+  const grade = s.rated ? ` · ${s.grade}등급` : '';
   el.innerHTML = `
     <section class="card home-card" aria-labelledby="home-title">
-      <div class="lc-head">
-        <h3 id="home-title" class="lc-name">${esc(listing.name)}</h3>
-        ${gradeBadge(s)}
+      <div class="home-main">
+        <div class="home-info">
+          <span class="home-eyebrow">고른 집</span>
+          <h2 id="home-title" class="home-name">${esc(listing.name)}</h2>
+          <div class="lc-tags">
+            <span class="verdict-pill v-${s.verdict}">${VERDICTS[s.verdict].label}</span>
+            ${s.failed.length ? '' : ess}
+            <span class="home-score">체크리스트 ${s.score}점${grade}</span>
+          </div>
+        </div>
+        <div class="btn-row home-actions">
+          <a class="btn${essDone ? ' ghost' : ''}" href="${href}">${essDone ? '체크리스트 보기' : '필수 항목 확인하기'}</a>
+          <a class="btn ghost" href="#/">다른 집 고르기</a>
+        </div>
       </div>
-      <div class="lc-tags">
-        <span class="verdict-pill v-${s.verdict}">${VERDICTS[s.verdict].label}</span>
-        <span class="note">체크리스트 ${s.score}점</span>
-      </div>
-      ${ess}
       ${warn}
-      <div class="btn-row home-actions">
-        ${essDone ? `<a class="link" href="${href}">매물 체크리스트 열기</a>` : ''}
-        <a class="link" href="#/">다른 집 고르기</a>
-      </div>
     </section>`;
 }
 
@@ -798,18 +753,6 @@ function updateDetailScore(listing) {
 
 function renderDetail(listing) {
   $('#detail-title').textContent = listing.name;
-  const form = $('#edit-form');
-  form.elements.name.value = listing.name;
-  form.elements.deposit.value = listing.deposit;
-  form.elements.rent.value = listing.rent;
-  form.elements.fee.value = listing.fee || '';
-  form.elements.place.value = listing.place;
-  form.elements.school.value = listing.school ?? '';
-  form.elements.station.value = listing.station ?? '';
-  form.elements.rooms.value = listing.rooms;
-  form.elements.btype.value = listing.btype;
-  form.elements.area.value = listing.area ?? '';
-  showFormErrors(form, 'e', {});
   renderPhotos(listing);
   $('#a-addr').value = listing.addr;
   setAddrError('');
@@ -1346,27 +1289,6 @@ function bindEvents() {
 
   $('#back-btn').addEventListener('click', () => {
     location.hash = '#/';
-  });
-
-  $('#edit-form').addEventListener('submit', (e) => {
-    e.preventDefault();
-    const listing = findListing(currentId);
-    if (!listing) return;
-    const form = e.currentTarget;
-    const { values, errors } = validateDetail(form, listing.id);
-    showFormErrors(form, 'e', errors);
-    if (Object.keys(errors).length) return;
-    Object.assign(listing, values, { updatedAt: Date.now() });
-    const ok = save();
-    $('#detail-title').textContent = listing.name;
-    document.title = `${listing.name} · 집키미`;
-    flashNotice($('#edit-form-error'), ok, '기본 정보·위치를 저장했어요.');
-    updateDetailScore(listing);
-  });
-
-  $('#delete-btn').addEventListener('click', () => {
-    const listing = findListing(currentId);
-    if (listing) deleteListing(listing);
   });
 
   $('#checklist-body').addEventListener('change', (e) => {
