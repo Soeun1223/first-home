@@ -110,6 +110,7 @@ function sanitizeListing(raw) {
     for (const [itemId, v] of Object.entries(raw.answers)) {
       if (ANSWERS.includes(v)) out.answers[itemId] = v;
     }
+    migrateAnswers(out.answers);
   }
   out.rooms = Object.hasOwn(ROOMS, raw.rooms) ? raw.rooms : '';
   out.btype = Object.hasOwn(BTYPES, raw.btype) ? raw.btype : '';
@@ -124,6 +125,19 @@ function sanitizeListing(raw) {
   // 주소 검색이 건물 번호까지 맞았으면 true(도로 위치로만 찾았으면 false)
   out.precise = pinned ? raw.precise !== false : false;
   return out;
+}
+
+// 체크리스트 v3에서 수압·배수·변기 세 문항을 '수압이 세고 물이 잘 빠지는가' 하나로 합쳤다.
+// 예전에 고른 답이 있으면 그중 가장 나쁜 답을 새 문항 답으로 옮긴다.
+const MERGED_ITEMS = { water: ['pressure', 'drain', 'toilet'] };
+function migrateAnswers(answers) {
+  for (const [to, from] of Object.entries(MERGED_ITEMS)) {
+    const old = from.map((id) => answers[id]).filter(Boolean);
+    if (!answers[to] && old.length) {
+      answers[to] = ['bad', 'okay', 'good'].find((v) => old.includes(v));
+    }
+    for (const id of from) delete answers[id];
+  }
 }
 
 function hasPin(l) {
@@ -312,7 +326,7 @@ function isGate(tier) {
 }
 
 // 필수 단계는 판정(통과·보류·탈락)만, 나머지 단계는 배점(80·20)에 맞춰 점수를 낸다.
-// 좋음 2 · 보통 1.5 · 나쁨 0(data/checklist.json). 미확인은 점수에 넣지 않는다.
+// 좋음은 항목 배점 전부, 보통은 절반, 나쁨은 0(data/checklist.json). 미확인은 점수에 넣지 않는다.
 function scoreOf(listing) {
   const { scale, tiers, grades } = state.checklist;
   let answered = 0;
@@ -589,12 +603,17 @@ function renderContractHome() {
   const listing = state.loaded ? findListing(readChosen()) : null;
   // 매물을 다 읽기 전에는 계약 쪽 금액을 건드리지 않아요(계약 화면이 저장소에서 직접 읽어 둠)
   if (state.loaded) window.zipkimiContract?.setChosen(listing || null);
+  // 고른 집이 없으면 계약 준비를 보여 주지 않고 매물 비교로 보낸다(저장 링크 ?plan=으로 들어온 경우는 예외)
+  const fromPlan = new URLSearchParams(location.search).has('plan');
+  const locked = !listing && !fromPlan && (state.loaded || !readChosen());
+  $('#contract-view').classList.toggle('cv-locked', locked);
   if (!listing) {
-    el.innerHTML = `
-      <div class="notice notice-info">
-        <p><strong>아직 고른 집이 없어서 예시 계약으로 보여 드려요.</strong> 매물 상세 맨 아래 ‘이 집으로 정했어요’를 누르면 그 집 금액으로 바뀌어요.</p>
-        <div class="btn-row"><a class="btn" href="#/">매물 비교로 가기</a></div>
-      </div>`;
+    el.innerHTML = locked ? `
+      <section class="card cv-empty" aria-labelledby="cv-empty-title">
+        <h3 id="cv-empty-title">아직 고른 집이 없어요</h3>
+        <p class="help">매물 비교에서 집을 하나 열고 맨 아래 <strong>이 집으로 정했어요</strong>를 누르면, 그 집 금액으로 계약일부터 입주 후까지 할 일을 정리해 드려요.</p>
+        <a class="btn" href="#/">매물 비교로 가기</a>
+      </section>` : '';
     return;
   }
   const s = scoreOf(listing);
@@ -649,10 +668,10 @@ const DEMO_LISTING = {
     // 1단계 필수: 모두 확인 완료 → 통과
     'move-in-report': 'good', 'fixed-date': 'good', registry: 'good', 'owner-match': 'good', residential: 'good',
     // 2단계 중요
-    pressure: 'good', drain: 'good', toilet: 'good', 'hot-water': 'okay', mold: 'good', sunlight: 'good',
-    ventilation: 'good', heating: 'good', noise: 'okay', entrance: 'good', 'door-lock': 'good', 'night-street': 'okay', bugs: 'good',
+    water: 'good', 'hot-water': 'okay', mold: 'good', sunlight: 'good',
+    ventilation: 'good', heating: 'good', noise: 'okay', 'door-lock': 'good', 'night-street': 'okay', bugs: 'good',
     // 3단계 있으면 좋음
-    'drain-smell': 'good', draft: 'okay', 'street-noise': 'okay', 'window-guard': 'good', appliances: 'good',
+    'drain-smell': 'good', draft: 'okay', 'street-noise': 'okay', entrance: 'good', 'window-guard': 'good', appliances: 'good',
     outlets: 'okay', storage: 'bad', trash: 'good', 'fee-detail': 'okay',
   },
 };
@@ -793,7 +812,7 @@ function renderDetail(listing) {
         return `
           <fieldset class="item" aria-describedby="${hintId}">
             <legend>${esc(it.text)} ${it.area ? `<span class="area-tag">${esc(it.area)}</span>` : ''}</legend>
-            <p class="hint" id="${hintId}">${esc(it.hint || '')}</p>
+            <p class="hint" id="${hintId}">${hintHTML(it)}</p>
             <div class="choices">
               ${options.map((o) => `
                 <label class="choice">
@@ -806,6 +825,15 @@ function renderDetail(listing) {
     </div>`;
   }).join('');
   updateDetailScore(listing);
+}
+
+// 도움말 속 사이트 이름(link.text)을 그 사이트 링크로 바꾼다. https 주소만 링크로 만든다
+function hintHTML(it) {
+  const hint = esc(it.hint || '');
+  const link = it.link;
+  if (!link || !/^https:\/\//.test(link.url || '') || !link.text) return hint;
+  const a = `<a href="${esc(link.url)}" target="_blank" rel="noopener noreferrer">${esc(link.text)}<span class="visually-hidden"> (새 창)</span></a>`;
+  return hint.includes(esc(link.text)) ? hint.replace(esc(link.text), a) : `${hint} ${a}`;
 }
 
 /* ---------- 사진 ---------- */
