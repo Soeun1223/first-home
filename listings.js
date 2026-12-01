@@ -6,7 +6,7 @@ import { loadMapSDK, createMap, roundCoord, isCoord, distanceM, distanceText, se
 const STORAGE_KEY = 'zipkimi:listings:v1';
 // 계약 준비에 쓰려고 고른 매물 id
 const CHOSEN_KEY = 'zipkimi:chosen';
-const CHECKLIST_URL = 'data/checklist.json';
+const CHECKLIST_URL = 'data/checklist.json?v=20261201b';
 const FETCH_TIMEOUT_MS = 10000;
 const MAX_LISTINGS = 30;
 const ANSWERS = ['good', 'okay', 'bad'];
@@ -325,7 +325,7 @@ function isGate(tier) {
   return tier.points === 0;
 }
 
-// 필수 단계는 판정(통과·보류·탈락)만, 나머지 단계는 배점(80·20)에 맞춰 점수를 낸다.
+// 필수 단계는 판정(통과·보류·탈락)만, 나머지 단계는 배점(60·40)에 맞춰 점수를 낸다.
 // 좋음은 항목 배점 전부, 보통은 절반, 나쁨은 0(data/checklist.json). 미확인은 점수에 넣지 않는다.
 function scoreOf(listing) {
   const { scale, tiers, grades } = state.checklist;
