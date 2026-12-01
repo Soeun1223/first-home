@@ -744,7 +744,7 @@ h3 { font-size: var(--fs-title-s); font-weight: 600; margin: 0 0 6px; }
 .cv .live-btns { display: flex; gap: 8px; flex-wrap: wrap; }
 .cv .live-btns .btn { white-space: nowrap; }
 @media (max-width: 480px) {
-  .cv .live-btns { width: 100%; display: grid; grid-template-columns: 1fr 1fr; }
+  .cv .live-btns { width: 100%; display: grid; grid-template-columns: repeat(3, 1fr); }
   .cv .live-btns .btn { padding: 8px 12px; }
   .cv .live-btns .btn[type="submit"] { grid-column: 1 / -1; }
 }
