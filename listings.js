@@ -1273,20 +1273,17 @@ function bindEvents() {
       return;
     }
     const { values, errors } = validateForm(form, null);
-    const addr = parseAddr(form.elements.addr.value);
-    if (addr.error) errors.addr = addr.error;
     showFormErrors(form, 'f', errors);
     if (Object.keys(errors).length) return;
     const now = Date.now();
     const listing = {
-      id: newId(), ...values, place: '', school: null, station: null, addr: addr.value, lat: null, lng: null, precise: false,
+      id: newId(), ...values, place: '', school: null, station: null, addr: '', lat: null, lng: null, precise: false,
       photos: [], answers: {}, createdAt: now, updatedAt: now,
     };
     state.listings.push(listing);
     save();
     form.reset();
     location.hash = `#/listing/${encodeURIComponent(listing.id)}`;
-    if (addr.value) locateByAddress(listing, addr.value, true);
   });
 
   $('#compare-body').addEventListener('click', (e) => {
