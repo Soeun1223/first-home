@@ -757,8 +757,9 @@ h3 { font-size: var(--fs-title-s); font-weight: 600; margin: 0 0 6px; }
 /* ───────── 첫 화면 안내 (intro.js) ───────── */
 .link-btn { background: none; border: 0; padding: 0; font: inherit; color: var(--text); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 body.intro-open { overflow: hidden; }
+/* 반투명 막 위 글씨(--i-soft): 밝은 화면이 비쳐도 대비 4.5:1 이상. 카드 안 글씨는 --i-muted 그대로 */
 .intro {
-  --i-bg: #17181c; --i-card: #23242a; --i-line: #34353d; --i-text: #f4f4f6; --i-muted: #a3a4ab; --i-accent: #8fb3ff; --i-green: #5cc58a;
+  --i-bg: #17181c; --i-card: #23242a; --i-line: #34353d; --i-text: #f4f4f6; --i-muted: #a3a4ab; --i-soft: #e4e5ea; --i-accent: #8fb3ff; --i-green: #5cc58a;
   position: fixed; inset: 0; z-index: 1000; overflow-y: auto;
   background: radial-gradient(120% 80% at 50% 0%, rgba(38, 39, 46, 0.72) 0%, rgba(23, 24, 28, 0.8) 60%);
   -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
@@ -767,7 +768,7 @@ body.intro-open { overflow: hidden; }
 .intro, .intro * { font-family: "Pretendard", -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif; }
 .intro[hidden] { display: none; }
 .intro-skip {
-  position: absolute; top: 14px; right: 14px; background: transparent; color: var(--i-muted);
+  position: absolute; top: 14px; right: 14px; background: transparent; color: var(--i-soft);
   border: 1px solid var(--i-line); border-radius: 999px; padding: 6px 14px; font: inherit; font-size: 13px; cursor: pointer;
 }
 .intro-skip:hover { color: var(--i-text); }
@@ -775,7 +776,7 @@ body.intro-open { overflow: hidden; }
 .intro-logo { width: 72px; height: 72px; overflow: visible; }
 .intro-logo path { fill: var(--i-text); stroke: var(--i-text); stroke-width: 0.6; stroke-linejoin: round; }
 .intro-title { margin: 0; font-size: clamp(2.2rem, 7vw, 3.4rem); font-weight: 800; letter-spacing: -0.04em; }
-.intro-sub { margin: 0; color: var(--i-muted); font-size: clamp(0.98rem, 2.6vw, 1.12rem); line-height: 1.6; }
+.intro-sub { margin: 0; color: var(--i-soft); font-size: clamp(0.98rem, 2.6vw, 1.12rem); line-height: 1.6; }
 .intro-sub b { color: var(--i-text); }
 .intro-steps { list-style: none; padding: 0; margin: 18px 0 6px; width: min(600px, 100%); display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; position: relative; }
 .intro-steps::before { /* 세 단계를 잇는 선 */
@@ -815,7 +816,7 @@ body.intro-open { overflow: hidden; }
 }
 .intro-start:hover { filter: brightness(0.94); }
 .intro-start:focus-visible, .intro-skip:focus-visible { outline: 3px solid var(--i-accent); outline-offset: 3px; }
-.intro-note { margin: 0; color: var(--i-muted); font-size: 12px; }
+.intro-note { margin: 0; color: var(--i-soft); font-size: 12px; }
 @media (max-width: 640px) {
   .intro { place-items: start center; padding-top: 52px; }
   .intro-steps { grid-template-columns: 1fr; gap: 10px; }
