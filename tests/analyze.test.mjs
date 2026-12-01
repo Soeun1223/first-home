@@ -135,6 +135,16 @@ test('504: 시간 제한을 넘기면 중단하고 다시 시도 안내', async 
   assert.equal((await res.json()).code, 'TIMEOUT');
 });
 
+test('403 concurrent_limit: 키 문제가 아니라 잠시 몰린 것이니 429와 기다림 안내로', async () => {
+  const busy = async () => new Response(JSON.stringify({ violation_code: 'concurrent_limit', message: '[경고 1/10] 동시 요청 한도' }), { status: 403, headers: { 'Content-Type': 'application/json' } });
+  const res = await handleAnalyze(post({ kind: 'clauses', text: CLAUSES }), { fetchImpl: busy, env: ENV });
+  assert.equal(res.status, 429);
+  assert.equal(res.headers.get('Retry-After'), '60');
+  const body = await res.json();
+  assert.equal(body.code, 'BUSY');
+  assert.doesNotMatch(body.error, /운영자/);
+});
+
 test('502: 키가 거절되면 500, 오픈하사 오류는 502', async () => {
   assert.equal((await handleAnalyze(post({ kind: 'clauses', text: CLAUSES }), { fetchImpl: fakeHasa(401, ''), env: ENV })).status, 500);
   assert.equal((await handleAnalyze(post({ kind: 'clauses', text: CLAUSES }), { fetchImpl: fakeHasa(503, ''), env: ENV })).status, 502);

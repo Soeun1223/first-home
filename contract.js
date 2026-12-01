@@ -737,11 +737,13 @@ async function runLive(form) {
     p.btn.textContent = photo ? 'AI가 사진을 읽는 중…' : 'AI가 읽는 중…';
     sayLive(p, photo ? 'AI가 사진에서 글자를 읽고 해설하고 있어요. 30초쯤 걸릴 수 있어요.' : 'AI가 글을 읽고 있어요. 길면 20초쯤 걸려요.');
     form.setAttribute('aria-busy', 'true');
+    let waitSec = 0; // 한도에 걸리면 그동안 보내기 버튼을 잠가 연달아 누르지 않게 합니다(누를수록 오픈하사 차단이 길어져요)
     try {
       const res = await fetch('/api/analyze', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
       const body = await res.json().catch(() => ({}));
       if (!res.ok) {
-        const retry = [429, 502, 504].includes(res.status) ? ' 같은 버튼으로 다시 받을 수 있어요.' : '';
+        if (res.status === 429) waitSec = Math.min(Number(res.headers.get('Retry-After')) || 60, 120);
+        const retry = [502, 504].includes(res.status) ? ' 같은 버튼으로 다시 받을 수 있어요.' : '';
         sayLive(p, `${body.error || `AI 분석에 실패했어요 (${res.status}).`}${retry}`, true);
         return;
       }
@@ -754,6 +756,16 @@ async function runLive(form) {
       $$('button', form).forEach((b) => { b.disabled = false; });
       p.btn.textContent = label;
       form.removeAttribute('aria-busy');
+      if (waitSec) {
+        p.btn.disabled = true;
+        const tick = () => {
+          if (waitSec <= 0) { p.btn.disabled = false; p.btn.textContent = label; return; }
+          p.btn.textContent = `${waitSec}초 뒤 다시 보낼 수 있어요`;
+          waitSec -= 1;
+          setTimeout(tick, 1000);
+        };
+        tick();
+      }
     }
   }
 
