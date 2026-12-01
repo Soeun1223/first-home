@@ -663,7 +663,8 @@ const DEMO_LISTING = {
   name: '예시 · 이문동 3층 남향',
   deposit: 1000, rent: 50, fee: 7,
   place: '이문동', school: 8, station: 5,
-  rooms: 'one', btype: 'dagagu', area: 6, lat: 37.594, lng: 127.058, photos: [],
+  // addr·precise를 비워 두면 화면 주소칸에 'undefined'가 뜨고 '건물 번호까지는 못 찾았다' 안내가 잘못 나와요
+  rooms: 'one', btype: 'dagagu', area: 6, addr: '', lat: 37.594, lng: 127.058, precise: true, photos: [],
   answers: {
     // 1단계 필수: 모두 확인 완료 → 통과
     'move-in-report': 'good', 'fixed-date': 'good', registry: 'good', 'owner-match': 'good', residential: 'good',
